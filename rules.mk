@@ -13,8 +13,11 @@ SBI_FIRMWARE := $(SBI_BUILD)/platform/generic/firmware/fw_dynamic.elf
 COREBOOT_TARGETS := coreboot-normal
 IMAGE_FILES := normal-spi.bin
 VERIFY_INPUTS := --rom normal-spi.bin normal
-ifneq ($(filter d560 sg2042,$(PACKAGE_BOARD)),)
-include $(ROOT)/platforms/$(PACKAGE_BOARD)/build.mk
+ifeq ($(PACKAGE_BOARD),d560)
+include $(ROOT)/platforms/d560/build.mk
+else ifneq ($(filter sg2042 sg2044,$(PACKAGE_BOARD)),)
+IMAGE_FILES := $(if $(SOPHGO_SPI_PACKER),normal-spi.bin) recovery-sd.img
+include $(ROOT)/platforms/sophgo/common.mk
 else
 ifeq ($(RECOVERY_METHOD),jtag)
 COREBOOT_TARGETS += coreboot-recovery
