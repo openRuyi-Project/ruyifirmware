@@ -22,6 +22,86 @@ CPU clusters and passes the tree to OpenSBI and EDK2. EDK2 publishes
 the system device tree to the operating system. Coreboot stops on
 other board IDs, including Pisces (`0x04`).
 
+## Milk-V Pioneer debug headers
+
+### Header pinouts
+
+View the component side with the rear Ethernet ports on the left.
+J2007 and J10 sit below the PCIe slots. On both headers, the square pad
+`[1]` is at the upper right. The odd-numbered row faces the PCIe slots.
+Milk-V labels J2007 as 19 and J10 as 21 in its
+[board overview](https://milkv.io/docs/pioneer/#hardware).
+
+**J2007 · UART0 to UART3 · 3.3 V.** Signals are named from the board's
+side. For example, TX1 is the board's transmit pin for UART1.
+
+```text
+PCIe slots
+   GND  RTS1  CTS1   RX1   TX1   GND  RTS0  CTS0   RX0   TX0   3V3   3V3
+    23    21    19    17    15    13    11     9     7     5     3   [1]
+    24    22    20    18    16    14    12    10     8     6     4     2
+   GND  RTS3  CTS3   RX3   TX3   GND  RTS2  CTS2   RX2   TX2   3V3   3V3
+Board edge
+```
+
+**J10 · C920 JTAG1 · 1.8 V.** Pin 1 supplies the board's 1.8 V
+reference to the probe. NC means no connection. Pin 2 is labelled VCC
+on the connector symbol and has no board connection. Pin 11 is RTCK.
+The schematic marks its link to TCK as unpopulated.
+
+```text
+PCIe slots
+     NC     NC  nSRST    TDO   RTCK    TCK    TMS    TDI  nTRST  VTref
+     19     17     15     13     11      9      7      5      3    [1]
+     20     18     16     14     12     10      8      6      4      2
+    GND    GND    GND    GND    GND    GND    GND    GND    GND     NC
+Board edge
+```
+
+**J90038 and J90039 · four-pin serial headers · 3.3 V.** Each row below
+shows one header with its square pad on the left.
+
+```text
+Header             [1]       2           3           4
+J90038 (RISC-V)     NC       UART0 TX    UART0 RX    GND
+J90039 (MCU)        NC       MCU TX      MCU RX      GND
+```
+
+The [Pioneer v1.2 schematic](https://github.com/milkv-pioneer/pioneer-files/blob/main/hardware/milk-v_pioneer_SCH_v1.2.pdf)
+shows J90039 on sheet 4 and J2007, J10 and J90038 on sheet 13.
+
+### Use a serial console
+
+Set a **3.3 V USB-to-TTL adapter** to **115200 baud, 8N1, no flow
+control**. For logs, connect adapter GND and RX. For keyboard input,
+also connect adapter TX. Leave the adapter's power lead disconnected.
+
+| Console | Header | Adapter GND | Adapter RX to board TX | Adapter TX to board RX |
+| --- | --- | --- | --- | --- |
+| C920 (coreboot, UEFI and Linux) | J2007 UART0 | 13 | 5 | 7 |
+| SCP (early boot and DRAM initialization) | J2007 UART1 | 13 | 15 | 17 |
+| C920 (alternate UART0 header) | J90038 | 4 | 2 | 3 |
+| Management MCU (power control) | J90039 | 4 | 2 | 3 |
+
+### Connect CKLink to J10
+
+**J10 uses 1.8 V logic.** Set the CKLink Lite voltage-selection jumper
+to **external VREF** before connecting it to the board.
+
+**A home-built CKLink may drive 3.3 V even with VREF connected.**
+This can damage the SG2042 JTAG inputs. Check the probe schematic to
+confirm that VREF is an input. With a 1.8 V reference applied, verify
+that TCK, TMS and TDI drive a 1.8 V high level before connecting those
+signals to J10. If you cannot verify the output voltage, use a probe
+rated for 1.8 V.
+
+1. Connect CKLink GND to J10 pin 4 and CKLink VREF to pin 1. Leave the
+   probe's target-power output disconnected.
+2. Connect CKLink TDI to pin 5, TMS to pin 7, TCK to pin 9 and TDO to
+   pin 13. Pins 3 (nTRST) and 15 (nSRST) can stay open for debugging.
+3. Select a debugger that supports the XuanTie HAD protocol to connect
+   to the C920 cores.
+
 ## EVB v2 display
 
 The SOPHGO EVB v2 uses a Silicon Motion SM768 PCIe graphics controller.
