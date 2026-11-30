@@ -31,6 +31,33 @@ Use a terminal with xterm-compatible keys.
 Setup uses 80 columns and 25 rows on the serial console and the display.
 On the display, the grid fills the selected GOP resolution.
 
+## DEB1 debug connections
+
+Only the DEB1 has this 2×4 JTAG header. View it from the component side
+with the board edge at the top and the mounting hole on the right.
+
+```text
+                Board edge
+
+Upper row      GND    RST    TDI    TDO
+                                                 ○ Mounting hole
+Lower row      1V8    TMS    TCK    Unmarked
+```
+
+**JTAG (1.8 V).** If your probe uses external VREF, select that mode
+and connect its VREF input to 1V8. If it uses an internal 1.8 V
+supply, leave 1V8 open. With a home-built probe, check that TCK, TMS
+and TDI drive 1.8 V before connecting them. A 3.3 V output can damage
+the JTAG inputs.
+
+Connect GND, TDI, TDO, TMS and TCK to the matching probe pins. Leave
+RST (board reset) and the unmarked pin open for normal debugging.
+
+**Serial console (3.3 V).** Use a separate USB-to-TTL adapter at 115200
+baud, 8N1, with flow control off. For boot logs, connect GND to GND and
+board TX to adapter RX. To type at the console, connect adapter TX to board RX.
+Leave the adapter's power pin open.
+
 ## CPU modes
 
 Open Platform Settings and select a CPU mode:
