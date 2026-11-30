@@ -46,20 +46,22 @@ def check_cbfs(build, rom, fd, sbi, boards, soc, payload_address, sbi_address):
             actual = subprocess.check_output(['fdtget', path, '/', 'compatible'], text=True).split()
             require(actual == [compatible, 'sophgo,' + soc], f'{name} has wrong board compatible')
         check_self(extract('fallback/payload'), [(b'CODE', payload_address, fd, len(fd))], payload_address)
-        with sbi.open('rb') as src:
-            elf = ELFFile(src)
-            require(elf.header.e_entry == sbi_address, 'wrong OpenSBI link address')
-            segments = [(b'CODE' if s['p_flags'] & 1 else b'DATA',
-                         s['p_paddr'], s.data(), s['p_memsz'])
-                        for s in elf.iter_segments() if s['p_type'] == 'PT_LOAD']
-            check_self(extract('fallback/opensbi'), segments, elf.header.e_entry)
+        def check_opensbi(name, path):
+            with path.open('rb') as src:
+                elf = ELFFile(src)
+                require(elf.header.e_entry == sbi_address, 'wrong OpenSBI link address')
+                segments = [(b'CODE' if s['p_flags'] & 1 else b'DATA',
+                             s['p_paddr'], s.data(), s['p_memsz'])
+                            for s in elf.iter_segments() if s['p_type'] == 'PT_LOAD']
+                check_self(extract(name), segments, elf.header.e_entry)
+        check_opensbi('fallback/opensbi', sbi)
 
 
-def check_sg2042_spi(build, fip, rom):
+
+def check_spi(build, table_offset, entries):
     spi = (build / 'normal-spi.bin').read_bytes()
-    entries = [(b'fip.bin', 0x30000, 0, fip), (b'ruyi-vars', 0x700000, 0, b'\xff' * 0x90000),
-               (b'zsbl.bin', 0x800000, 0x40000000, rom)]
-    pos = 0x600000
+    require(len(spi) == entries[-1][1] + len(entries[-1][3]), 'unexpected SPI image size')
+    pos = table_offset
     for name, offset, lma, content in entries:
         magic, rawname, start, size, address = struct.unpack_from('<I32sII4xQ', spi, pos)
         require((magic, rawname.rstrip(b'\0'), start, size, address) ==
@@ -93,14 +95,19 @@ def main():
                   'sg2042-milkv-pioneer': 'milkv,pioneer',
                   'sg2042-evb-v2': 'sophgo,sg2042-evb-v2'}
         payload_address, sbi_address = 0x02000000, 0x00200000
-        check_sg2042_spi(build, firmware, rom)
+        entries = [(b'fip.bin', 0x30000, 0, firmware),
+                   (b'ruyi-vars', 0x700000, 0, b'\xff' * 0x90000),
+                   (b'zsbl.bin', 0x800000, 0x40000000, rom)]
+        check_spi(build, 0x600000, entries)
         directory = ''
-        output = [build / 'normal-spi.bin']
     else:
         boards = {'sg2044-sophgo-srd3-10': 'sophgo,srd3-10'}
         payload_address, sbi_address = 0x80200000, 0x80000000
         directory = 'riscv64/'
-        output = []
+        entries = [(b'fsbl.bin', 0x81000, 0x7010080000, firmware),
+                   (b'ruyi-vars', 0xe00000, 0, b'\xff' * 0x30000),
+                   (b'zsbl.bin', 0x1000000, 0x90000000, rom)]
+        check_spi(build, 0x80000, entries)
     check_cbfs(build, build / 'zsbl.bin', fd, args.sbi, boards, args.board,
                payload_address, sbi_address)
 
@@ -126,7 +133,7 @@ def main():
         actual = subprocess.check_output(['mcopy', '-i', f'{sd}@@{512 * start}', '::/' + name, '-'])
         require(actual == content, f'SD {name} differs')
     images = {}
-    for path in [*output, sd]:
+    for path in [build / 'normal-spi.bin', sd]:
         with path.open('rb') as stream:
             digest = hashlib.file_digest(stream, 'sha256').hexdigest()
         images[path.name] = {'size': path.stat().st_size, 'sha256': digest}

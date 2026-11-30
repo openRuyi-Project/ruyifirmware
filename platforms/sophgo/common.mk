@@ -7,7 +7,8 @@ dtb:
 	mkdir -p "$(BUILD)"
 	for name in $(SOPHGO_DTBS); do
 	  gcc -E -P -nostdinc -undef -D__DTS__ -x assembler-with-cpp -I"$(SOURCES)/linux/include" \
-	    "$(SOURCES)/linux/arch/riscv/boot/dts/sophgo/$$name.dts" | dtc -I dts -O dtb -o "$(BUILD)/$$name.dtb"
+	    -I"$(SOURCES)/linux/arch/riscv/boot/dts/sophgo" \
+	    "$(if $(SOPHGO_BOARD_DTS),$(SOPHGO_BOARD_DTS),$(SOURCES)/linux/arch/riscv/boot/dts/sophgo/$$name.dts)" | dtc -I dts -O dtb -o "$(BUILD)/$$name.dtb"
 	done
 
 normal: sophgo-boot-firmware edk2-normal dtb coreboot-normal
