@@ -35,7 +35,25 @@ tree or the Ethernet controller. If both are missing, UEFI reads the local
 unicast address saved in SPI0. On the first boot it generates and saves
 one. This fallback requires writable SPI0 variable storage.
 
-## Large BAR
+## SG2044 Settings
+
+Setup offers both settings when SPI0 has a usable variable store. UEFI
+uses the standard PCIe layout with RAM variables. Coreboot selects
+native instructions if it cannot read a valid saved instruction mode.
+
+### RVA23U64 instruction compatibility
+
+Open **SG2044 Settings** in Setup, select **RVA23U64 instruction compatibility**, save
+and restart. The same setting applies to SPI and microSD boots. The compatibility
+image emulates Zimop, Zcmop and Zvbb.
+
+| Setting | OpenSBI | CPU ISA list passed to Linux |
+| --- | --- | --- |
+| Disabled (default) | Native | Native extensions |
+| Instructions only | Emulate missing instructions | Native extensions |
+| Instructions and Linux device tree | Emulate missing instructions | Add Zimop, Zcmop and Zvbb |
+
+### Large BAR
 
 In Setup, open **SG2044 Settings**, select **Large BAR**, save and restart.
 The default is **Disabled**. Both settings use the same firmware image and the
@@ -50,7 +68,8 @@ UEFI changes the device tree before PCI enumeration and passes the same
 layout to Linux. If the 128 GiB window cannot be configured, UEFI restores
 the standard layout. An OS loader that supplies its own DTB must select
 the matching PCIe layout. Use a PHY reset release delay of 50 ms on this
-board.
+board. In instruction mode 2, the loader must also carry Zimop, Zcmop and
+Zvbb into the CPU nodes if it replaces the firmware-provided tree.
 
 At startup UEFI reads the setting from the board's SPI0 flash, independently
 of the SD card. The `ruyi-vars` partition occupies the same blocks as the

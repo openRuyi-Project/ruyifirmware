@@ -13,3 +13,11 @@ SOPHGO_SPI_PACKER := platforms/sg2044/spi.py
 SOPHGO_SD_DIRECTORY := riscv64
 X64EMU_ENABLE := FALSE
 PACKAGE_COMMON := --board-docs-only
+
+SOPHGO_COMPAT_SBI := $(BUILD)/opensbi-rva23/platform/generic/firmware/fw_dynamic.elf
+.PHONY: opensbi-rva23
+normal: opensbi-rva23
+opensbi-rva23:
+	$(MAKE) -C "$(SOURCES)/opensbi" O="$(BUILD)/opensbi-rva23" PLATFORM=generic \
+	  PLATFORM_DEFCONFIG=sg2044_rva23_defconfig CROSS_COMPILE="$(CROSS_COMPILE)" \
+	  PLATFORM_RISCV_ISA="$(RISCV_ISA)" FW_TEXT_START=$(SBI_ADDRESS) FW_OPTIONS=$(SBI_FW_OPTIONS) -j$(JOBS)

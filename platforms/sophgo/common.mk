@@ -22,6 +22,9 @@ normal: sophgo-boot-firmware edk2-normal dtb coreboot-normal
 	done
 	coreboot-normal/cbfstool "$$rom" add-flat-binary -n fallback/payload -c lzma \
 	  -f "$(FD_FILE)" -l $(PAYLOAD_ADDRESS) -e $(PAYLOAD_ADDRESS)
+ifneq ($(SOPHGO_COMPAT_SBI),)
+	coreboot-normal/cbfstool "$$rom" add-payload -n fallback/opensbi-rva23 -c lzma -f "$(SOPHGO_COMPAT_SBI)"
+endif
 ifneq ($(SOPHGO_SPI_PACKER),)
 	$(PYTHON) "$(ROOT)/$(SOPHGO_SPI_PACKER)" "$(SOPHGO_BOOT_FIRMWARE)" \
 	  "$$rom" "$$work/normal-spi.bin"

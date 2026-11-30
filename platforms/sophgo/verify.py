@@ -55,6 +55,10 @@ def check_cbfs(build, rom, fd, sbi, boards, soc, payload_address, sbi_address):
                             for s in elf.iter_segments() if s['p_type'] == 'PT_LOAD']
                 check_self(extract(name), segments, elf.header.e_entry)
         check_opensbi('fallback/opensbi', sbi)
+        if soc == 'sg2044':
+            compat = build / 'opensbi-rva23/platform/generic/firmware/fw_dynamic.elf'
+            check_opensbi('fallback/opensbi-rva23', compat)
+            require(compat.read_bytes() != sbi.read_bytes(), 'identical native and compatibility OpenSBI inputs')
 
 
 
