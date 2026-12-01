@@ -38,7 +38,7 @@ jobs:
             board="$(basename "$(dirname "$dir")")"
             name="ruyifirmware-${board}-${version}-${TARGET,,}"
             mv "$dir" "dist/$name"
-            tar -cJf "dist/$name.tar.xz" -C dist "$name"
+            tar --owner=0 --group=0 --numeric-owner -cJf "dist/$name.tar.xz" -C dist "$name"
           done
       - name: Upload firmware
         uses: actions/upload-artifact@v7
