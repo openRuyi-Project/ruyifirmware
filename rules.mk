@@ -136,13 +136,14 @@ $(COREBOOT_TARGETS): coreboot-%: opensbi-normal
 	mkdir -p "$(BUILD)"
 	sed '/^CONFIG_DEFAULT_CONSOLE_LOGLEVEL_[0-9]=/d' "$(SOURCES)/coreboot/configs/$(COREBOOT_CONFIG)" > "$(BUILD)/coreboot-$*.config"
 	printf 'CONFIG_DEFAULT_CONSOLE_LOGLEVEL_%s=y\n' "$(COREBOOT_LOGLEVEL)" >> "$(BUILD)/coreboot-$*.config"
-	printf 'CONFIG_OPENSBI_BLOB_PATH="%s"\n' "$(SBI_FIRMWARE)" >> "$(BUILD)/coreboot-$*.config"
+	printf '%s\n' 'CONFIG_OPENSBI_BLOB_PATH="fw_dynamic.elf"' >> "$(BUILD)/coreboot-$*.config"
 	if [[ "$*" == recovery ]]; then
 	  printf '%s\n' '$(COREBOOT_RECOVERY_OPTION)' >> "$(BUILD)/coreboot-$*.config"
 	fi
 	CROSS_COMPILE_riscv="$(COREBOOT_CROSS_COMPILE)" $(MAKE) -C "$(SOURCES)/coreboot" \
 	  obj="$(BUILD)/coreboot-$*" DOTCONFIG="$(BUILD)/coreboot-$*.config" UPDATED_SUBMODULES=1 olddefconfig
 	CROSS_COMPILE_riscv="$(COREBOOT_CROSS_COMPILE)" $(MAKE) -C "$(SOURCES)/coreboot" \
+	  opensbi-source-y="$(SBI_FIRMWARE)" \
 	  COMPILER_RT_bootblock= COMPILER_RT_romstage= COMPILER_RT_ramstage= \
 	  obj="$(BUILD)/coreboot-$*" DOTCONFIG="$(BUILD)/coreboot-$*.config" UPDATED_SUBMODULES=1 -j$(JOBS)
 
