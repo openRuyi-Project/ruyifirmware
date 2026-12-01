@@ -15,9 +15,17 @@ Insert the card with the board powered off. Select SD boot and power on.
 Install or update SPI0
 
 Place normal-spi.bin and the matching SHA256SUMS together on a FAT
-volume visible to UEFI. Press F2 at startup, open Firmware Update and
-select normal-spi.bin. Confirm the write and keep the board powered
-until UEFI reports that verification has finished.
+volume visible to UEFI. For a first installation, boot from the recovery
+microSD card. Press F2 at startup, open Firmware Update and select
+normal-spi.bin. Press Y to confirm and keep the board powered until
+UEFI reports "Firmware written and verified."
+
+If Firmware Update reports an error after writing has started, retry in
+Setup before restarting the board. If the board loses power or resets
+after you press Y and before UEFI reports success, boot from the recovery
+microSD card.
+In either case, open Firmware Update and select the same normal-spi.bin
+with its matching SHA256SUMS in the same directory.
 
 The update preserves the SPI0 variable store, boot entries and PCIe
 settings. To start from SPI, shut down, remove the recovery card and

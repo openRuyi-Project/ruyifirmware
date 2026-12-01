@@ -64,6 +64,11 @@ same base device tree.
 | Disabled | Available | 32 GiB prefetchable window |
 | Enabled | Disabled | 128 GiB prefetchable window |
 
+With Large BAR enabled, the slot 2 window starts at `0x4000000000`.
+A 64-bit prefetchable device BAR configured for 128 GiB requires the
+entire window. For a Resizable BAR, UEFI requests space for the size
+already selected on the device.
+
 UEFI changes the device tree before PCI enumeration and passes the same
 layout to Linux. If the 128 GiB window cannot be configured, UEFI restores
 the standard layout. An OS loader that supplies its own DTB must select
@@ -75,6 +80,7 @@ At startup UEFI reads the setting from the board's SPI0 flash, independently
 of the SD card. The `ruyi-vars` partition occupies the same blocks as the
 variable volume in the original `SG2044.fd` partition.
 
-After ExitBootServices, the OS can read persistent variables. Writes to
-variables such as `BootNext` and `BootOrder` are write-protected.
+With SPI0 variable storage, the OS can read runtime variables such as
+`BootNext` and `BootOrder` after ExitBootServices. UEFI write-protects
+the SPI0 variable store at that point.
 The first boot can initialize the fault-tolerant write workspace.

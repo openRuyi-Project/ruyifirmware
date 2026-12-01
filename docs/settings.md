@@ -15,9 +15,11 @@ records. They can save defaults even without nonvolatile UEFI variables.
 D560 stores defaults in the `PlatformDefaults` UEFI variable on die 0
 SPI (`spi0`). Firmware Update preserves this variable.
 
-SG2042 stores defaults in the `PlatformDefaults` UEFI variable. Firmware
-Update preserves it in the `ruyi-vars` partition on SPI1. With RAM-backed
-variables, changes last until reset.
+SG2042 and SG2044 store defaults in the `PlatformDefaults` UEFI variable.
+Firmware Update preserves the `ruyi-vars` partition on SPI1 for SG2042
+and on SPI0 for SG2044. With RAM-backed variables, changes last until reset.
+On SG2044, Platform Settings controls PXE and HTTP Boot. Use SG2044
+Settings for RVA23U64 instruction compatibility and Large BAR.
 
 CPU mode and DDR ECC appear on boards that support them. Save and
 restart to apply a change. On P550, Linux can select up to 1.6 GHz by
@@ -26,8 +28,8 @@ default. CPU mode raises the limit to 1.8 GHz. Both rates require a
 
 ## Configure an installation image
 
-On D560 and SG2042, set the defaults in UEFI Setup. On the other boards, use the
-settings tool from the same release package as the image.
+On D560, SG2042 and SG2044, set the defaults in UEFI Setup. On the other
+boards, use the settings tool from the same release package as the image.
 To inspect its defaults, run:
 
 ```sh
@@ -47,9 +49,9 @@ default value.
 
 ## First installation
 
-On SG2042, boot the recovery SD card and install the SPI image through
-Firmware Update. Follow the kernel upgrade instructions in the package
-before booting the card on Pioneer. Start the installed firmware before
+On SG2042 and SG2044, boot the recovery SD card and install the SPI image
+through Firmware Update. On Pioneer, follow the kernel upgrade instructions
+in the package before booting the card. Start the installed firmware before
 saving persistent defaults.
 
 On the five boards listed below, reflash once when moving from the old
@@ -64,8 +66,8 @@ platform record format. Use the installation guide for your board.
 - [P550](p550/INSTALL.txt): use UART/JTAG recovery, then Firmware Update.
   The updater installs the image defaults when no valid records exist.
 
-Keep tools and firmware from one package. Release images start with
-emulation enabled and network boot disabled unless you change the image.
+Keep tools and firmware from one package. Network boot is disabled by
+default. Release images with UEFI driver emulation enable it by default.
 
 Unmatched retains UEFI variables outside the installation image. Clear
 UEFI overrides in Setup if you want to use the installed defaults.
