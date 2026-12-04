@@ -39,9 +39,8 @@ both. Use these options on any board:
 | `X64EMU_ENABLE=FALSE` | Disabled | Hidden |
 
 Existing saved settings and UEFI overrides still apply when the
-emulator is present. With `EMULATION_ENABLE=FALSE` alone, D560, SG2042
-and SG2044 omit the emulator. K3, Unmatched, P550, Megrez and StarPro64
-include it with emulation initially disabled.
+emulator is present. With `EMULATION_ENABLE=FALSE` alone, every board
+includes the emulator with emulation initially disabled.
 
 ## Configure an installation image
 

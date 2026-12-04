@@ -165,12 +165,6 @@ prepare:
 	$(MAKE) prepare-edk2-version
 
 .PHONY: multiarch
-X64EMU_ENABLE ?= TRUE
-ifneq ($(X64EMU_ENABLE),TRUE)
-ifneq ($(X64EMU_ENABLE),FALSE)
-$(error X64EMU_ENABLE must be TRUE or FALSE)
-endif
-endif
 EMULATION_DEFAULT := $(if $(filter TRUE,$(X64EMU_ENABLE)),$(EMULATION_ENABLE),FALSE)
 
 define record_emulation_options

@@ -1,5 +1,4 @@
 # SPDX-License-Identifier: MIT
-X64EMU_ENABLE ?= $(EMULATION_ENABLE)
 PACKAGE_COMMON := --board-docs-only
 
 .PHONY: sophgo-boot-firmware
