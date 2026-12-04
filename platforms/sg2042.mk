@@ -8,7 +8,5 @@ SBI_ADDRESS := 0x00200000
 PAYLOAD_ADDRESS := 0x02000000
 SOPHGO_DTBS := sg2042-evb-v1 sg2042-milkv-pioneer sg2042-evb-v2
 SOPHGO_SD_DTBS := $(SOPHGO_DTBS)
-X64EMU_ENABLE := $(EMULATION_ENABLE)
 SOPHGO_BOOT_FIRMWARE := $(ROOT)/platforms/sg2042/fip.bin
-PACKAGE_COMMON := $(if $(filter TRUE,$(X64EMU_ENABLE)),"$(EDK_WORK)/AmdGop/amd-gop.json") --board-docs-only
 SOPHGO_SPI_PACKER := platforms/sg2042/spi.py

@@ -11,8 +11,6 @@ SOPHGO_DTBS := sg2044-sophgo-srd3-10
 SOPHGO_BOOT_FIRMWARE := $(ROOT)/platforms/sg2044/fsbl.bin
 SOPHGO_SPI_PACKER := platforms/sg2044/spi.py
 SOPHGO_SD_DIRECTORY := riscv64
-X64EMU_ENABLE := FALSE
-PACKAGE_COMMON := --board-docs-only
 
 SOPHGO_COMPAT_SBI := $(BUILD)/opensbi-rva23/platform/generic/firmware/fw_dynamic.elf
 .PHONY: opensbi-rva23

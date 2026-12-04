@@ -23,6 +23,20 @@ number is twice the Linux PCI domain. For example, physical slot 2
 uses UEFI segment 0 and Linux domain 0. UEFI includes NVMe, AHCI and
 xHCI drivers for PCI storage and USB devices.
 
+## UEFI Setup and graphics
+
+Open **System Information** to view CPUs, memory, PCIe devices and
+storage. To run a supported graphics driver, enable **UEFI driver
+emulation** in **Platform Settings**. Save the setting and restart.
+The default build includes the emulator and the AMD ARM64 GOP for
+supported GPUs, including Polaris. Build with `EMULATION_ENABLE=FALSE`
+to omit the emulator and its Setup option.
+
+On Linux, a `BOOTFB` resource collision can prevent the PCI host bridge
+from registering. The Ruyi kernel tag `ruyi/v7.3.6-4` includes the
+framebuffer fix in commit `8d5962bcc8eb`. For a live boot, use the
+kernel and modules from the same release.
+
 ## Ethernet
 
 Use **Platform Settings** in Setup to enable PXE or HTTP boot on the

@@ -18,8 +18,8 @@ SPI (`spi0`). Firmware Update preserves this variable.
 SG2042 and SG2044 store defaults in the `PlatformDefaults` UEFI variable.
 Firmware Update preserves the `ruyi-vars` partition on SPI1 for SG2042
 and on SPI0 for SG2044. With RAM-backed variables, changes last until reset.
-On SG2044, Platform Settings controls PXE and HTTP Boot. Use SG2044
-Settings for RVA23U64 instruction compatibility and Large BAR.
+On SG2044, use **SG2044 Settings** for RVA23U64 instruction compatibility
+and Large BAR.
 
 CPU mode and DDR ECC appear on boards that support them. Save and
 restart to apply a change. On P550, Linux can select up to 1.6 GHz by

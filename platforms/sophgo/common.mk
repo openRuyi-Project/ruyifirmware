@@ -1,4 +1,7 @@
 # SPDX-License-Identifier: MIT
+X64EMU_ENABLE := $(EMULATION_ENABLE)
+PACKAGE_COMMON := $(if $(filter TRUE,$(X64EMU_ENABLE)),"$(EDK_WORK)/AmdGop/amd-gop.json") --board-docs-only
+
 .PHONY: sophgo-boot-firmware
 sophgo-boot-firmware:
 	cd "$(ROOT)/platforms/$(BOARD)" && sha256sum -c SHA256SUMS
