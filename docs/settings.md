@@ -29,8 +29,8 @@ default. CPU mode raises the limit to 1.8 GHz. Both rates require a
 ## Build options
 
 `X64EMU_ENABLE` controls whether the firmware includes the MultiArch
-UEFI driver emulator and AMD ARM64 GOP. The standard build includes
-both. Use these options on any board:
+UEFI driver emulator and AMD ARM64 GOP. All boards default to
+`X64EMU_ENABLE=TRUE` and `EMULATION_ENABLE=TRUE`.
 
 | Build options | Initial UEFI driver emulation | Setup option |
 | --- | --- | --- |
@@ -41,6 +41,10 @@ both. Use these options on any board:
 Existing saved settings and UEFI overrides still apply when the
 emulator is present. With `EMULATION_ENABLE=FALSE` alone, every board
 includes the emulator with emulation initially disabled.
+
+Use `make BOARD=eic7700 package` to build one UEFI image for P550,
+Megrez and StarPro64. Set emulation options on that command so all three
+packages use the options that produced the shared image.
 
 ## Configure an installation image
 

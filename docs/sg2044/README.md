@@ -29,8 +29,11 @@ Open **System Information** to view CPUs, memory, PCIe devices and
 storage. To run a supported graphics driver, enable **UEFI driver
 emulation** in **Platform Settings**. Save the setting and restart.
 The default build includes the emulator and the AMD ARM64 GOP for
-supported GPUs, including Polaris. Build with `X64EMU_ENABLE=FALSE`
-to omit the emulator and its Setup option.
+supported GPUs, including Polaris. All boards default to `X64EMU_ENABLE=TRUE`.
+Set `EMULATION_ENABLE=FALSE` to keep the emulator and its Setup option
+with emulation initially disabled. Existing saved settings take precedence.
+Set `X64EMU_ENABLE=FALSE` explicitly to omit the emulator, its Setup option
+and the AMD GOP.
 
 On Linux, a `BOOTFB` resource collision can prevent the PCI host bridge
 from registering. The Ruyi kernel tag `ruyi/v7.3.6-4` includes the
