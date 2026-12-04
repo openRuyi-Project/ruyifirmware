@@ -32,11 +32,8 @@ source-info:
 	done > "$(BUILD)/source-revisions.txt"
 	git -C "$(ROOT)" submodule status --recursive > "$(BUILD)/submodules.txt"
 	$(CROSS_COMPILE)gcc --version > "$(BUILD)/toolchain.txt"
-	printf '%s\n' "BOARD=$(PACKAGE_BOARD)" "TARGET=$(TARGET)" "RISCV_ISA=$(RISCV_ISA)" \
-	  "X64EMU_ENABLE=$(X64EMU_ENABLE)" > "$(BUILD)/build-options.txt"
-ifeq ($(X64EMU_ENABLE),TRUE)
-	cp "$(EDK_WORK)/AmdGop/amd-gop.json" "$(BUILD)/amd-gop.json"
-endif
+	printf '%s\n' "BOARD=$(PACKAGE_BOARD)" "TARGET=$(TARGET)" "RISCV_ISA=$(RISCV_ISA)" > "$(BUILD)/build-options.txt"
+	$(record_emulation_options)
 
 verify: all
 	$(PYTHON) "$(D560_IMAGE)" verify "$(D560_ESWIN_DIR)" "$(BUILD)" --d2d-dir "$(abspath $(D560_D2D_DIR))"

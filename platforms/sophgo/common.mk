@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
-X64EMU_ENABLE := $(EMULATION_ENABLE)
-PACKAGE_COMMON := $(if $(filter TRUE,$(X64EMU_ENABLE)),"$(EDK_WORK)/AmdGop/amd-gop.json") --board-docs-only
+X64EMU_ENABLE ?= $(EMULATION_ENABLE)
+PACKAGE_COMMON := --board-docs-only
 
 .PHONY: sophgo-boot-firmware
 sophgo-boot-firmware:
@@ -62,8 +62,9 @@ source-info: sophgo-boot-firmware
 	cat "$(ROOT)/platforms/$(BOARD)/SHA256SUMS" >> "$(BUILD)/source-revisions.txt"
 	git -C "$(ROOT)" submodule status --recursive > "$(BUILD)/submodules.txt"
 	$(CROSS_COMPILE)gcc --version > "$(BUILD)/toolchain.txt"
-	printf 'BOARD=%s\nTARGET=%s\nX64EMU_ENABLE=%s\nCOREBOOT_LOGLEVEL=%s\nOPENSBI_FW_OPTIONS=%s\n' \
-	  "$(BOARD)" "$(TARGET)" "$(X64EMU_ENABLE)" "$(COREBOOT_LOGLEVEL)" "$(SBI_FW_OPTIONS)" > "$(BUILD)/build-options.txt"
+	printf 'BOARD=%s\nTARGET=%s\nCOREBOOT_LOGLEVEL=%s\nOPENSBI_FW_OPTIONS=%s\n' \
+	  "$(BOARD)" "$(TARGET)" "$(COREBOOT_LOGLEVEL)" "$(SBI_FW_OPTIONS)" > "$(BUILD)/build-options.txt"
+	$(record_emulation_options)
 
 verify: all
 	$(PYTHON) "$(ROOT)/platforms/sophgo/verify.py" "$(BUILD)" "$(SOPHGO_BOOT_FIRMWARE)" "$(SBI_FIRMWARE)" --board $(BOARD)

@@ -72,7 +72,7 @@ define assemble_rom
 	fi
 	if [[ -n "$(SETTINGS_TOOL)" ]]; then
 	  $(PYTHON) "$(ROOT)/$(SETTINGS_TOOL)" "$(BUILD)/$(2)" \
-	    --default-emulation $(if $(filter TRUE,$(EMULATION_ENABLE)),enabled,disabled) --output "$(BUILD)/$(2)"
+	    --default-emulation $(if $(filter TRUE,$(EMULATION_DEFAULT)),enabled,disabled) --output "$(BUILD)/$(2)"
 	fi
 endef
 
@@ -105,12 +105,12 @@ source-info:
 	  printf '%-18s ' "$$tree"
 	  git -C "$(SOURCES)/$$tree" rev-parse HEAD
 	done > "$(BUILD)/source-revisions.txt"
-	cp "$(EDK_WORK)/AmdGop/amd-gop.json" "$(BUILD)/amd-gop.json"
 	git -C "$(ROOT)" submodule status --recursive > "$(BUILD)/submodules.txt"
 	$(CROSS_COMPILE)gcc --version > "$(BUILD)/toolchain.txt"
-	printf 'BOARD=%s\nTARGET=%s\nX64EMU_ENABLE=TRUE\nEMULATION_ENABLE=%s\nMAU_SUPPORTS_AARCH64_BINS=YES\nCOREBOOT_LOGLEVEL=%s\nOPENSBI_FW_OPTIONS=%s\nEDK2_DEBUG_PRINT_ERROR_LEVEL=%s\nPXE_BOOT_INCLUDED=TRUE\nHTTP_BOOT_INCLUDED=TRUE\n' \
-	  "$(BOARD)" "$(TARGET)" "$(EMULATION_ENABLE)" "$(COREBOOT_LOGLEVEL)" "$(SBI_FW_OPTIONS)" "$(DEBUG_PRINT_ERROR_LEVEL)" > "$(BUILD)/build-options.txt"
-	printf 'OPENSBI_RISCV_ISA=%s\nEMULATOR_RISCV_ISA=%s\n' "$(RISCV_ISA)" "$(RISCV_ISA)" >> "$(BUILD)/build-options.txt"
+	printf '%s\n' "BOARD=$(BOARD)" "TARGET=$(TARGET)" "COREBOOT_LOGLEVEL=$(COREBOOT_LOGLEVEL)" \
+	  "OPENSBI_FW_OPTIONS=$(SBI_FW_OPTIONS)" "EDK2_DEBUG_PRINT_ERROR_LEVEL=$(DEBUG_PRINT_ERROR_LEVEL)" \
+	  "PXE_BOOT_INCLUDED=TRUE" "HTTP_BOOT_INCLUDED=TRUE" "OPENSBI_RISCV_ISA=$(RISCV_ISA)" > "$(BUILD)/build-options.txt"
+	$(record_emulation_options)
 	sed -n 's/^CONFIG_RISCV_ARCH=/COREBOOT_RISCV_ISA=/p' "$(BUILD)/coreboot-normal.config" >> "$(BUILD)/build-options.txt"
 
 verify: all check-settings-abi
@@ -166,6 +166,19 @@ prepare:
 
 .PHONY: multiarch
 X64EMU_ENABLE ?= TRUE
+ifneq ($(X64EMU_ENABLE),TRUE)
+ifneq ($(X64EMU_ENABLE),FALSE)
+$(error X64EMU_ENABLE must be TRUE or FALSE)
+endif
+endif
+EMULATION_DEFAULT := $(if $(filter TRUE,$(X64EMU_ENABLE)),$(EMULATION_ENABLE),FALSE)
+
+define record_emulation_options
+printf '%s\n' "X64EMU_ENABLE=$(X64EMU_ENABLE)" "EMULATION_ENABLE=$(EMULATION_DEFAULT)" >> "$(BUILD)/build-options.txt"
+if [[ "$(X64EMU_ENABLE)" == TRUE ]]; then
+  printf '%s\n' "MAU_SUPPORTS_AARCH64_BINS=YES" "EMULATOR_RISCV_ISA=$(RISCV_ISA)" >> "$(BUILD)/build-options.txt"
+fi
+endef
 
 multiarch:
 	$(MAKE) -C "$(SOURCES)/MultiArchUefiPkg" EDK2_DIR="$(SOURCES)/edk2" \
@@ -175,7 +188,6 @@ multiarch:
 ifneq ($(EIC7700_SHARED_BUILD),)
 edk2-normal:
 	mkdir -p "$(BUILD)"
-	cp "$(EDK_FD)" "$(BUILD)/$(FD_FILE)"
 else
 edk2-normal: $(if $(filter TRUE,$(X64EMU_ENABLE)),multiarch)
 	mkdir -p "$(EDK_WORK)/Conf" "$(EDK_WORK)/X64EmulatorBin"
@@ -196,8 +208,14 @@ edk2-normal: $(if $(filter TRUE,$(X64EMU_ENABLE)),multiarch)
 	  FIRMWARE_VER=$$($(PYTHON) "$(ROOT)/scripts/edk2-version.py" "$(SOURCES)/edk2")
 	fi
 	build -a RISCV64 -p "$(EDK_DSC)" -t GCC -b $(TARGET) -n $(JOBS) \
-	  -D "FIRMWARE_VER=$$FIRMWARE_VER" -D X64EMU_ENABLE=$(X64EMU_ENABLE) -D DEBUG_PRINT_ERROR_LEVEL=$(DEBUG_PRINT_ERROR_LEVEL) $(EDK_EXTRA_FLAGS)
+	  -D "FIRMWARE_VER=$$FIRMWARE_VER" -D X64EMU_ENABLE=$(X64EMU_ENABLE) -D EMULATION_ENABLE=$(EMULATION_DEFAULT) \
+	  -D DEBUG_PRINT_ERROR_LEVEL=$(DEBUG_PRINT_ERROR_LEVEL) $(EDK_EXTRA_FLAGS)
+endif
 	cp "$(EDK_FD)" "$(BUILD)/$(FD_FILE)"
+ifeq ($(X64EMU_ENABLE),TRUE)
+	cp "$(EDK_WORK)/AmdGop/amd-gop.json" "$(BUILD)/amd-gop.json"
+else
+	$(RM) "$(BUILD)/amd-gop.json"
 endif
 
 .PHONY: all verify package edk2-normal prepare help
@@ -210,5 +228,6 @@ help:
 	  'TARGET=DEBUG enables diagnostic logging.' \
 	  'Builds: build/<board>/<target>; packages: dist/<board>/<target>' \
 	  'PXE and HTTP boot are configured in UEFI Setup.' \
-	  'EMULATION_ENABLE=FALSE changes the initial driver-emulation setting.' \
+	  'X64EMU_ENABLE=FALSE omits the emulator and AMD GOP on any board.' \
+	  'X64EMU_ENABLE=TRUE EMULATION_ENABLE=FALSE includes them with emulation initially off.' \
 	  'See docs/<board>/INSTALL.txt for installation and recovery.'

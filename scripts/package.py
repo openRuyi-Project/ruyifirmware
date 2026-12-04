@@ -59,7 +59,7 @@ def main():
     parser.add_argument('output', type=Path)
     parser.add_argument('extra', nargs='*', type=Path)
     parser.add_argument('--board-docs-only', action='store_true',
-                        help='omit the Ruyi settings and display guides and the AMD GOP manifest')
+                        help='omit the common Ruyi guides')
     args = parser.parse_args()
     build, output = args.build.resolve(), args.output.resolve()
     checks = json.loads((build / 'image-checks.json').read_text())
@@ -80,12 +80,16 @@ def main():
         files[name] = ROOT / 'docs' / board / name
     guides = []
     if not args.board_docs_only:
-        files['amd-gop.json'] = build / 'amd-gop.json'
         guides = [ROOT / 'docs/linux-issues.md', ROOT / 'docs/settings.md', ROOT / 'docs/display-testing.md']
     for source in (*guides, *args.extra):
         if source.name in files:
             raise ValueError('duplicate package filename: ' + source.name)
         files[source.name] = source
+    options = dict(line.split('=', 1) for line in files['build-options.txt'].read_text().splitlines())
+    if options['X64EMU_ENABLE'] == 'TRUE':
+        files.setdefault('amd-gop.json', build / 'amd-gop.json')
+    elif 'amd-gop.json' in files:
+        raise ValueError('AMD GOP manifest supplied for a build without driver emulation')
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=output.parent, prefix='.package-') as work:
         staged = Path(work) / 'package'

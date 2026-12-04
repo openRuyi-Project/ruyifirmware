@@ -26,6 +26,23 @@ restart to apply a change. On P550, Linux can select up to 1.6 GHz by
 default. CPU mode raises the limit to 1.8 GHz. Both rates require a
 0.9 V CPU supply.
 
+## Build options
+
+`X64EMU_ENABLE` controls whether the firmware includes the MultiArch
+UEFI driver emulator and AMD ARM64 GOP. The standard build includes
+both. Use these options on any board:
+
+| Build options | Initial UEFI driver emulation | Setup option |
+| --- | --- | --- |
+| `X64EMU_ENABLE=TRUE EMULATION_ENABLE=TRUE` | Enabled | Available |
+| `X64EMU_ENABLE=TRUE EMULATION_ENABLE=FALSE` | Disabled | Available |
+| `X64EMU_ENABLE=FALSE` | Disabled | Hidden |
+
+Existing saved settings and UEFI overrides still apply when the
+emulator is present. With `EMULATION_ENABLE=FALSE` alone, D560, SG2042
+and SG2044 omit the emulator. K3, Unmatched, P550, Megrez and StarPro64
+include it with emulation initially disabled.
+
 ## Configure an installation image
 
 On D560, SG2042 and SG2044, set the defaults in UEFI Setup. On the other
@@ -67,7 +84,7 @@ platform record format. Use the installation guide for your board.
   The updater installs the image defaults when no valid records exist.
 
 Keep tools and firmware from one package. Network boot is disabled by
-default. Release images with UEFI driver emulation enable it by default.
+default.
 
 Unmatched retains UEFI variables outside the installation image. Clear
 UEFI overrides in Setup if you want to use the installed defaults.
