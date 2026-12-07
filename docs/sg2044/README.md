@@ -35,11 +35,6 @@ with emulation initially disabled. Existing saved settings take precedence.
 Set `X64EMU_ENABLE=FALSE` explicitly to omit the emulator, its Setup option
 and the AMD GOP.
 
-On Linux, a `BOOTFB` resource collision can prevent the PCI host bridge
-from registering. The Ruyi kernel tag `ruyi/v7.3.6-4` includes the
-framebuffer fix in commit `8d5962bcc8eb`. For a live boot, use the
-kernel and modules from the same release.
-
 ## Ethernet
 
 Use **Platform Settings** in Setup to enable PXE or HTTP boot on the
