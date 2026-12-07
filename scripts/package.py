@@ -58,8 +58,7 @@ def main():
     parser.add_argument('build', type=Path)
     parser.add_argument('output', type=Path)
     parser.add_argument('extra', nargs='*', type=Path)
-    parser.add_argument('--board-docs-only', action='store_true',
-                        help='omit the common Ruyi guides')
+    parser.add_argument('--board-docs-only', action='store_true', help=argparse.SUPPRESS)
     args = parser.parse_args()
     build, output = args.build.resolve(), args.output.resolve()
     checks = json.loads((build / 'image-checks.json').read_text())
@@ -78,10 +77,7 @@ def main():
     board_guides = {'k3': ('EC.txt',), 'p550': ('pcie-power.md',)}
     for name in ('README.md', 'INSTALL.txt', *board_guides.get(board, ())):
         files[name] = ROOT / 'docs' / board / name
-    guides = []
-    if not args.board_docs_only:
-        guides = [ROOT / 'docs/linux-issues.md', ROOT / 'docs/settings.md', ROOT / 'docs/display-testing.md']
-    for source in (*guides, *args.extra):
+    for source in args.extra:
         if source.name in files:
             raise ValueError('duplicate package filename: ' + source.name)
         files[source.name] = source
@@ -96,20 +92,14 @@ def main():
         staged.mkdir()
         for name, source in files.items():
             shutil.copy2(source, staged / name)
+        revision = subprocess.check_output(['git', '-C', str(ROOT), 'rev-parse', 'HEAD'], text=True).strip()
+        repo_docs = f'https://github.com/openRuyi-Project/ruyifirmware/blob/{revision}/docs/'
         readme = staged / 'README.md'
-        readme.write_text(readme.read_text().replace('../linux-issues.md', 'linux-issues.md')
-                         .replace('../settings.md', 'settings.md')
-                         .replace('../display-testing.md', 'display-testing.md'))
-        defaults = staged / 'settings.md'
-        if 'settings.md' in files:
-            text = defaults.read_text()
-            for other in ('k3', 'unmatched', 'p550', 'megrez', 'starpro64'):
-                target = 'INSTALL.txt' if other == board else (
-                    'https://github.com/openRuyi-Project/ruyifirmware/blob/ruyi/docs/'
-                    + other + '/INSTALL.txt')
-                text = text.replace('](' + other + '/INSTALL.txt)', '](' + target + ')')
-            defaults.write_text(text)
-        (staged / 'build-revision.txt').write_text(subprocess.check_output(['git', '-C', str(ROOT), 'rev-parse', 'HEAD'], text=True))
+        text = readme.read_text()
+        for name in ('linux-issues.md', 'settings.md', 'display-testing.md'):
+            text = text.replace(f'](../{name})', f']({repo_docs}{name})')
+        readme.write_text(text)
+        (staged / 'build-revision.txt').write_text(revision + '\n')
         names = set(files) | {'build-revision.txt'}
         sums = []
         for name in sorted(names):

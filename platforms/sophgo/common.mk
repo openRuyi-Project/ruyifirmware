@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-PACKAGE_COMMON := --board-docs-only
+PACKAGE_COMMON :=
 
 .PHONY: sophgo-boot-firmware
 sophgo-boot-firmware:

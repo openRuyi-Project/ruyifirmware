@@ -88,7 +88,7 @@ The tool changes only the platform setting in the copy.
 After installation, use Platform Settings to change emulation. Save the
 setting and restart. Restore Defaults reloads the stored defaults and
 discards pending edits. Optional UEFI overrides still take priority.
-See settings.md for details.
+See the Platform defaults link in README.md for details.
 
 Program SPI through JTAG
 ------------------------
