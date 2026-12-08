@@ -1,6 +1,0 @@
-// SPDX-License-Identifier: (GPL-2.0 OR MIT)
-#include "sg2044-sophgo-srd3-10.dts"
-
-&phy0 {
-	reset-deassert-us = <50000>;
-};

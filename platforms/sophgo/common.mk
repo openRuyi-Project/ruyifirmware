@@ -5,13 +5,17 @@ PACKAGE_COMMON :=
 sophgo-boot-firmware:
 	cd "$(ROOT)/platforms/$(BOARD)" && sha256sum -c SHA256SUMS
 
-dtb:
-	mkdir -p "$(BUILD)"
-	for name in $(SOPHGO_DTBS); do
-	  gcc -E -P -nostdinc -undef -D__DTS__ -x assembler-with-cpp -I"$(SOURCES)/linux/include" \
-	    -I"$(SOURCES)/linux/arch/riscv/boot/dts/sophgo" \
-	    "$(if $(SOPHGO_BOARD_DTS),$(SOPHGO_BOARD_DTS),$(SOURCES)/linux/arch/riscv/boot/dts/sophgo/$$name.dts)" | dtc -I dts -O dtb -o "$(BUILD)/$$name.dtb"
-	done
+SOPHGO_DTS_DIR := $(SOURCES)/linux/arch/riscv/boot/dts/sophgo
+SOPHGO_DTB_FILES := $(addprefix $(BUILD)/,$(addsuffix .dtb,$(SOPHGO_DTBS)))
+
+dtb: $(SOPHGO_DTB_FILES)
+
+.PHONY: $(SOPHGO_DTB_FILES)
+$(SOPHGO_DTB_FILES): $(BUILD)/%.dtb: $(SOPHGO_DTS_DIR)/%.dts
+	mkdir -p "$(@D)"
+	gcc -E -P -nostdinc -undef -D__DTS__ -x assembler-with-cpp \
+	  -I"$(SOURCES)/linux/include" -I"$(SOPHGO_DTS_DIR)" "$<" | \
+	  dtc -I dts -O dtb -o "$@"
 
 normal: sophgo-boot-firmware edk2-normal dtb coreboot-normal
 	cd "$(BUILD)"
