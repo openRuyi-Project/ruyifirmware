@@ -1,4 +1,7 @@
-SOPHGO SG2044 SRD3-10
+Sophgo SRD3-10 and SRD3-12
+
+Use the same SG2044 package for both boards. The firmware selects the
+device tree at startup.
 
 Extract the archive and run sha256sum -c SHA256SUMS in the package
 directory. Connect UART1 at 115200 baud, 8N1, to use the UEFI console.
@@ -10,7 +13,8 @@ To keep an existing MBR card with a FAT32 first partition, copy
 riscv64/fsbl.bin and riscv64/zsbl.bin from the image to the same paths
 on that partition. Use both files from the same package.
 
-Insert the card with the board powered off. Select SD boot and power on.
+The board tries microSD before SPI0. Insert the card with the board
+powered off, then power on.
 
 Install or update SPI0
 
@@ -28,5 +32,90 @@ In either case, open Firmware Update and select the same normal-spi.bin
 with its matching SHA256SUMS in the same directory.
 
 The update preserves the SPI0 variable store, boot entries and PCIe
-settings. To start from SPI, shut down, remove the recovery card and
-select SPI boot.
+settings. To start from SPI0, shut down and remove the recovery card.
+
+SRD3-12 only: install host firmware through the BMC
+---------------------------------------------------
+
+Run /usr/sbin/bios_update.sh on the BMC to program host SPI0 and restart
+the host. Use a Ruyi package that lists SRD3-12 support. Keep the host
+powered. Finish any host firmware update or UEFI settings change first.
+
+The host tries microSD before SPI0. Remove any boot card before the
+update, so that the host restarts from the updated SPI0. If the host
+does not start from SPI0 after the update, boot from the recovery
+microSD card and install normal-spi.bin with Firmware Update as
+described above.
+
+1. Back up SPI0. Run these commands in Bash on a Linux workstation, in the
+   extracted SG2044 package directory. Replace BMC_HOSTNAME with the
+   board's management address. Keep this shell open for steps 2 and 3.
+
+     set -eu -o pipefail
+     umask 077
+     BMC=root@BMC_HOSTNAME
+     sha256sum -c SHA256SUMS
+     work=$(mktemp -d "$PWD/srd3-12-backup.XXXXXXXX")
+     stage=$(ssh "$BMC" 'mktemp -d /tmp/host-spi.XXXXXXXX')
+     ssh -T "$BMC" "sh -s -- '$stage'" > "$work/spi-before.bin" <<'SH'
+set -eu
+test "$(ipmitool chassis power status)" = 'Chassis Power is on'
+test "$(cat /sys/class/mtd/mtd7/name)" = image-host
+test "$(cat /sys/class/mtd/mtd7/size)" = 67108864
+s=xyz.openbmc_project.Gpio
+p=/xyz/openbmc_project/gpio/biosflash
+mux() { busctl set-property "$s" "$p" "$s.BiosFlash" BiosFlashTransition s "$1" >&2; }
+owner() { busctl get-property "$s" "$p" "$s.BiosFlash" BiosFlashTransition; }
+test "$(owner)" = 's "host"'
+trap 'mux host' EXIT
+trap 'exit 1' HUP INT TERM
+mux bmc
+sleep 1
+test "$(owner)" = 's "bmc"'
+cat /dev/mtd7ro
+sha256sum /dev/mtd7ro | cut -d' ' -f1 > "$1/before.sha256"
+SH
+     test "$(stat -c %s "$work/spi-before.bin")" = 67108864
+     test "$(sha256sum "$work/spi-before.bin" | cut -d' ' -f1)" = "$(ssh "$BMC" "cat '$stage/before.sha256'")"
+
+2. Prepare the host image. The package's 24 MiB normal-spi.bin has
+   an empty UEFI variable store. For the factory SRD3-12 or Ruyi SPI
+   layouts, the variables start at 0xe00000. Copy the boot regions
+   into this board's 64 MiB backup to preserve its UEFI settings.
+
+     image="$work/spi-ruyi.bin"
+     cp "$work/spi-before.bin" "$image"
+     test "$(stat -Lc %s normal-spi.bin)" = 25165824
+     fsbl_size=$(od -An --endian=little -tu4 -j $((0x80000 + 40)) -N4 normal-spi.bin)
+     (( fsbl_size > 0 && fsbl_size <= 0xe00000 - 0x81000 ))
+     # Partition table (4 KiB), immediately followed by the FSBL.
+     dd if=normal-spi.bin of="$image" bs=64K iflag=skip_bytes,count_bytes oflag=seek_bytes \
+        skip=$((0x80000)) seek=$((0x80000)) count=$((4096 + fsbl_size)) conv=notrunc status=none
+     # The 8 MiB coreboot image starts at 16 MiB.
+     dd if=normal-spi.bin of="$image" bs=1M skip=16 seek=16 count=8 conv=notrunc status=none
+
+3. Program SPI0. The vendor updater consumes a file named image-bmc
+   and deletes its staging directory on success. The workstation
+   backup stays in $work. Prepare the host OS for a warm restart.
+
+     expected=$(sha256sum "$image" | cut -d' ' -f1)
+     ssh -T "$BMC" "cat > '$stage/image-bmc'" < "$image"
+
+   Before starting the update, open the host console in a second
+   terminal. CPU0UART1 carries coreboot, UEFI and Linux.
+
+     BMC=root@BMC_HOSTNAME
+     ssh "$BMC" 'busctl set-property xyz.openbmc_project.Gpio /xyz/openbmc_project/gpio/soluart xyz.openbmc_project.Gpio.SolUart SolUartPortTransition s CPU0UART1'
+     ssh -p 2200 "$BMC"
+
+   In the first terminal, verify the uploaded image and run the updater.
+
+     printf '%s  %s/image-bmc\n' "$expected" "$stage" | ssh "$BMC" 'sha256sum -c -'
+     ssh "$BMC" "/usr/sbin/bios_update.sh '$stage'"
+
+   Wait for "Successfully updated" and the host reboot.
+
+4. To enable RVA23 emulation, press F2 during startup. In SG2044
+   Settings, set RVA23U64 instruction compatibility to Instructions
+   only. Save and restart. DEBUG firmware prints "SG2044 RVA23U64
+   mode 1" and loads fallback/opensbi-rva23 on the next boot.

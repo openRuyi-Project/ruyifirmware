@@ -19,4 +19,4 @@ for your board and follow its guide.
 | [ESWIN EIC7700X](https://www.eswincomputing.com/en/bocupload/2024/06/19/17187920991529ene8q.pdf) | [SiFive HiFive Premier P550](docs/p550/README.md), [Milk-V Megrez](docs/megrez/README.md), [PINE64 StarPro64](docs/starpro64/README.md) |
 | [ESWIN EIC7702X](https://www.eswincomputing.com/en/bocupload/2024/06/19/1718792113959fd7u8.pdf) | [ESWIN D560](docs/d560/README.md) |
 | [SOPHGO SG2042](https://en.sophgo.com/sophon-u/product/introduce/sg2042.html) | [Milk-V Pioneer, SOPHGO EVB v1 and EVB v2](docs/sg2042/README.md) |
-| SOPHGO SG2044 | [Sophgo SRD3-10](docs/sg2044/README.md) |
+| SOPHGO SG2044 | [Sophgo SRD3-10 and SRD3-12](docs/sg2044/README.md) |

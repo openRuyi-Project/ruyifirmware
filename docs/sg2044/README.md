@@ -1,7 +1,8 @@
-# SOPHGO SG2044 SRD3-10
+# Sophgo SRD3-10 and SRD3-12
 
-This firmware targets the SRD3-10 in CPU mode with no accelerator memory
-reservation. The standard PCIe address map is the default. The image is unsigned.
+Both boards use the same SG2044 firmware package. The firmware runs in CPU
+mode with no accelerator memory reservation. The standard PCIe address map
+is the default. The image is unsigned.
 
 Run these commands from the repository root:
 
@@ -14,14 +15,23 @@ The package in `dist/sg2044/DEBUG/` includes `normal-spi.bin` for SPI0
 and a 64 MiB `recovery-sd.img` for microSD. Use `TARGET=RELEASE` for
 the release build. See [installation instructions](INSTALL.txt).
 
-On either medium, the FSBL initializes DRAM and loads coreboot.
-Coreboot checks the board ID supplied by the FSBL, then loads the
-SRD3-10 device tree, OpenSBI and UEFI. Setup uses UART1 at 115200 baud.
+The coreboot image contains both board device trees compiled from the
+pinned Linux source.
 
-Coreboot starts PCIe link training on five slots. The UEFI segment
-number is twice the Linux PCI domain. For example, physical slot 2
-uses UEFI segment 0 and Linux domain 0. UEFI includes NVMe, AHCI and
-xHCI drivers for PCI storage and USB devices.
+On either medium, the FSBL initializes DRAM and loads coreboot. Coreboot
+selects the SRD3-12 device tree when it receives a valid IPMI Get Device ID
+response over SSIF. Both boards report type `0xb2` in register `0x00` at
+I2C1 address `0x17`. Coreboot uses this register only if the BMC does
+not acknowledge the request address. In that case, type `0xb2` selects
+SRD3-10 regardless of MCU firmware version. On any other probe error
+or an unknown type, coreboot reports the failure and stops before driving
+the PCIe reset lines. OpenSBI and UEFI use the selected device tree.
+Setup uses UART1 at 115200 baud.
+
+Linux PCI domains 0 through 4 correspond to UEFI segments 0, 2, 4, 6 and 8
+on both boards. The SRD3-12 has a sixth root port at connector PCIE2.
+This port uses Linux domain 5 and UEFI segment 5. UEFI includes NVMe,
+AHCI and xHCI drivers for PCI storage and USB devices.
 
 ## UEFI Setup and graphics
 
@@ -35,17 +45,19 @@ with emulation initially disabled. Existing saved settings take precedence.
 Set `X64EMU_ENABLE=FALSE` explicitly to omit the emulator, its Setup option
 and the AMD GOP.
 
-## Ethernet
+## SRD3-10 Ethernet
 
 Use **Platform Settings** in Setup to enable PXE or HTTP boot on the
 on-board Ethernet port. Save the setting and restart to see the network
 entries in Boot Manager.
 
 Enable the Motorcomm PHY driver (`CONFIG_MOTORCOMM_PHY`) in Linux for
-the on-board gigabit port. UEFI uses a valid MAC address from the device
-tree or the Ethernet controller. If both are missing, UEFI reads the local
-unicast address saved in SPI0. On the first boot it generates and saves
-one. This fallback requires writable SPI0 variable storage.
+the on-board gigabit port.
+
+UEFI uses a valid MAC address from the device tree or the Ethernet
+controller. If both are missing, UEFI reads the local unicast address
+saved in SPI0. On the first boot it generates and saves one. This
+fallback requires writable SPI0 variable storage.
 
 ## SG2044 Settings
 
@@ -68,25 +80,26 @@ image emulates Zimop, Zcmop and Zvbb.
 ### Large BAR
 
 In Setup, open **SG2044 Settings**, select **Large BAR**, save and restart.
-The default is **Disabled**. Both settings use the same firmware image and the
-same base device tree.
+The default is **Disabled**. UEFI adjusts the PCIe resources in the
+device tree that coreboot selected for the board.
 
-| Large BAR | Physical slot 1 | Physical slot 2 (UEFI segment 0) |
+| Board | Connector with the 128 GiB window | Connector disabled by Large BAR |
 | --- | --- | --- |
-| Disabled | Available | 32 GiB prefetchable window |
-| Enabled | Disabled | 128 GiB prefetchable window |
+| SRD3-10 | Physical slot 2 | Physical slot 1 |
+| SRD3-12 | PCIE3 | PCIE1 |
 
-With Large BAR enabled, the slot 2 window starts at `0x4000000000`.
+With Large BAR disabled, UEFI segment 0 has a 32 GiB prefetchable window.
+Enabling Large BAR gives this segment a 128 GiB window at `0x4000000000`.
 A 64-bit prefetchable device BAR configured for 128 GiB requires the
 entire window. For a Resizable BAR, UEFI requests space for the size
 already selected on the device.
 
-UEFI changes the device tree before PCI enumeration and passes the same
-layout to Linux. If the 128 GiB window cannot be configured, UEFI restores
+Linux receives the PCIe layout that UEFI used for enumeration.
+If the 128 GiB window cannot be configured, UEFI restores
 the standard layout. An OS loader that supplies its own DTB must select
-the matching PCIe layout. Use a PHY reset release delay of 50 ms on this
-board. In instruction mode 2, the loader must also carry Zimop, Zcmop and
-Zvbb into the CPU nodes if it replaces the firmware-provided tree.
+the matching PCIe layout. In instruction mode 2, the loader must also
+carry Zimop, Zcmop and Zvbb into the CPU nodes if it replaces the
+firmware-provided tree.
 
 At startup UEFI reads the setting from the board's SPI0 flash, independently
 of the SD card. The `ruyi-vars` partition occupies the same blocks as the
