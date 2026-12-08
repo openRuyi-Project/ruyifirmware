@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""Build an SRD3-10 SPI0 image for the SG2044 BootROM and FSBL."""
+"""Build the SPI0 image for the SG2044 BootROM and FSBL."""
 import argparse
 import struct
 from pathlib import Path
@@ -14,7 +14,7 @@ def main():
     fsbl = args.fsbl.read_bytes()
     rom = args.coreboot.read_bytes()
     if not 0 < len(fsbl) <= 0xe00000 - 0x81000 or len(rom) != 0x800000:
-        parser.error('boot firmware does not fit the SRD3-10 flash layout')
+        parser.error('boot firmware does not fit the SG2044 flash layout')
     # The updater temporarily stores the partition table in the last
     # sector of the bootblock region, immediately before the FMAP.
     if rom[0x1f000:0x20000] != b'\xff' * 4096:

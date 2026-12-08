@@ -105,7 +105,8 @@ def main():
         check_spi(build, 0x600000, entries)
         directory = ''
     else:
-        boards = {'sg2044-sophgo-srd3-10': 'sophgo,srd3-10'}
+        boards = {'sg2044-sophgo-srd3-10': 'sophgo,srd3-10',
+                  'sg2044-sophgo-srd3-12': 'sophgo,srd3-12'}
         payload_address, sbi_address = 0x80200000, 0x80000000
         directory = 'riscv64/'
         entries = [(b'fsbl.bin', 0x81000, 0x7010080000, firmware),
