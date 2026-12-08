@@ -1,7 +1,7 @@
 # SOPHGO SG2042
 
 One firmware image contains the device trees for three single-socket
-SG2042 boards. The SCP initializes DRAM and releases the C920 harts.
+SG2042 boards. The SCP initializes DRAM and releases the C920V1 harts.
 Coreboot reads the board ID that the SCP records at `0x703001023c`.
 
 | Board ID | Board | Device tree |
@@ -44,7 +44,7 @@ PCIe slots
 Board edge
 ```
 
-**J10 · C920 JTAG1 · 1.8 V.** Pin 1 supplies the board's 1.8 V
+**J10 · C920V1 JTAG1 · 1.8 V.** Pin 1 supplies the board's 1.8 V
 reference to the probe. NC means no connection. Pin 2 is labelled VCC
 on the connector symbol and has no board connection. Pin 11 is RTCK.
 The schematic marks its link to TCK as unpopulated.
@@ -78,9 +78,9 @@ also connect adapter TX. Leave the adapter's power lead disconnected.
 
 | Console | Header | Adapter GND | Adapter RX to board TX | Adapter TX to board RX |
 | --- | --- | --- | --- | --- |
-| C920 (coreboot, UEFI and Linux) | J2007 UART0 | 13 | 5 | 7 |
+| C920V1 (coreboot, UEFI and Linux) | J2007 UART0 | 13 | 5 | 7 |
 | SCP (early boot and DRAM initialization) | J2007 UART1 | 13 | 15 | 17 |
-| C920 (alternate UART0 header) | J90038 | 4 | 2 | 3 |
+| C920V1 (alternate UART0 header) | J90038 | 4 | 2 | 3 |
 | Management MCU (power control) | J90039 | 4 | 2 | 3 |
 
 ### Connect CKLink to J10
@@ -100,7 +100,7 @@ rated for 1.8 V.
 2. Connect CKLink TDI to pin 5, TMS to pin 7, TCK to pin 9 and TDO to
    pin 13. Pins 3 (nTRST) and 15 (nSRST) can stay open for debugging.
 3. Select a debugger that supports the XuanTie HAD protocol to connect
-   to the C920 cores.
+   to the C920V1 cores.
 
 ## EVB v2 display
 
@@ -156,7 +156,7 @@ Intel's native XGigUndiDxe driver for the X540.
 
 Build on Ubuntu 26.04 with the distribution's RISC-V GCC. In release
 `20261122`, its `libgcc.a` supplied a byte-swap routine that used
-`rev8`. The C920 trapped on that instruction while reading the first
+`rev8`. The C920V1 trapped on that instruction while reading the first
 CBFS file header. The build now links coreboot with its own integer
 helpers and omits the toolchain's `libgcc.a` from the coreboot stages.
 

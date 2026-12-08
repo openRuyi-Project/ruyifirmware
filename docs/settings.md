@@ -1,7 +1,8 @@
 # Platform defaults
 
-Platform Settings displays and edits persistent defaults for UEFI driver
-emulation, PXE and HTTP Boot. Save changes and restart to apply them.
+Open **Firmware Setup** from the F12 boot menu, then select
+**Platform Settings** to change UEFI driver emulation, PXE or HTTP Boot.
+Save changes and restart to apply them.
 An existing valid UEFI override still takes priority over saved defaults.
 
 Programs can supply optional UEFI variable overrides. Setup reports when
@@ -18,8 +19,7 @@ SPI (`spi0`). Firmware Update preserves this variable.
 SG2042 and SG2044 store defaults in the `PlatformDefaults` UEFI variable.
 Firmware Update preserves the `ruyi-vars` partition on SPI1 for SG2042
 and on SPI0 for SG2044. With RAM-backed variables, changes last until reset.
-On SG2044, use **SG2044 Settings** for RVA23U64 instruction compatibility
-and Large BAR.
+On SG2044, **Platform Settings** also offers RVA23U64 emulation and Large BAR.
 
 CPU mode and DDR ECC appear on boards that support them. Save and
 restart to apply a change. On P550, Linux can select up to 1.6 GHz by

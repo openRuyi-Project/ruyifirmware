@@ -1,8 +1,8 @@
 # Sophgo SRD3-10 and SRD3-12
 
-Both boards use the same SG2044 firmware package. The firmware runs in CPU
-mode with no accelerator memory reservation. The standard PCIe address map
-is the default. The image is unsigned.
+Both boards use the same SG2044 firmware package and have C920V2 cores.
+The firmware runs in CPU mode with no accelerator memory reservation.
+The standard PCIe address map is the default. The image is unsigned.
 
 Run these commands from the repository root:
 
@@ -59,27 +59,26 @@ controller. If both are missing, UEFI reads the local unicast address
 saved in SPI0. On the first boot it generates and saves one. This
 fallback requires writable SPI0 variable storage.
 
-## SG2044 Settings
+## Platform Settings
 
-Setup offers both settings when SPI0 has a usable variable store. UEFI
+Setup offers both options when SPI0 has a writable variable store. UEFI
 uses the standard PCIe layout with RAM variables. Coreboot selects
 native instructions if it cannot read a valid saved instruction mode.
 
-### RVA23U64 instruction compatibility
+### RVA23U64 emulation
 
-Open **SG2044 Settings** in Setup, select **RVA23U64 instruction compatibility**, save
-and restart. The same setting applies to SPI and microSD boots. The compatibility
-image emulates Zimop, Zcmop and Zvbb.
+In **Platform Settings**, select **RVA23U64 emulation**, save and restart.
+Supm is unsupported.
 
-| Setting | OpenSBI | CPU ISA list passed to Linux |
-| --- | --- | --- |
-| Disabled (default) | Native | Native extensions |
-| Instructions only | Emulate missing instructions | Native extensions |
-| Instructions and Linux device tree | Emulate missing instructions | Add Zimop, Zcmop and Zvbb |
+| Setting | Behavior |
+| --- | --- |
+| Disabled (default) | Use the native instruction set. |
+| Instructions only | Enable emulation. Linux sees the native ISA list. |
+| Instructions and Linux device tree | Enable emulation and report the emulated extensions to Linux. |
 
 ### Large BAR
 
-In Setup, open **SG2044 Settings**, select **Large BAR**, save and restart.
+In **Platform Settings**, select **Large BAR**, save and restart.
 The default is **Disabled**. UEFI adjusts the PCIe resources in the
 device tree that coreboot selected for the board.
 
@@ -97,15 +96,16 @@ already selected on the device.
 Linux receives the PCIe layout that UEFI used for enumeration.
 If the 128 GiB window cannot be configured, UEFI restores
 the standard layout. An OS loader that supplies its own DTB must select
-the matching PCIe layout. In instruction mode 2, the loader must also
-carry Zimop, Zcmop and Zvbb into the CPU nodes if it replaces the
-firmware-provided tree.
+the matching PCIe layout and preserve the ISA list passed by the firmware.
 
 At startup UEFI reads the setting from the board's SPI0 flash, independently
 of the SD card. The `ruyi-vars` partition occupies the same blocks as the
 variable volume in the original `SG2044.fd` partition.
 
-With SPI0 variable storage, the OS can read runtime variables such as
-`BootNext` and `BootOrder` after ExitBootServices. UEFI write-protects
-the SPI0 variable store at that point.
-The first boot can initialize the fault-tolerant write workspace.
+UEFI reserves SPI0 for runtime variables such as `BootNext` and
+`BootOrder`. Linux retains SPI1. The firmware adds an always-on clock
+consumer to the DTB so the shared flash clock stays enabled when the
+SPI1 driver releases it. Build `CONFIG_REGULATOR_FIXED_VOLTAGE` into the
+kernel for this consumer. As a module it loads after Linux disables
+unused clocks, and EFI variable writes fail until it binds. An OS loader that replaces the DTB must preserve both
+the SPI0 reservation and its clock consumer.

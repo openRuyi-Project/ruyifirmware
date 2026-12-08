@@ -39,7 +39,7 @@ SRD3-12 only: install host firmware through the BMC
 
 Run /usr/sbin/bios_update.sh on the BMC to program host SPI0 and restart
 the host. Use a Ruyi package that lists SRD3-12 support. Keep the host
-powered. Finish any host firmware update or UEFI settings change first.
+powered at an idle UEFI Shell prompt while the BMC owns SPI0.
 
 The host tries microSD before SPI0. Remove any boot card before the
 update, so that the host restarts from the updated SPI0. If the host
@@ -96,7 +96,7 @@ SH
 
 3. Program SPI0. The vendor updater consumes a file named image-bmc
    and deletes its staging directory on success. The workstation
-   backup stays in $work. Prepare the host OS for a warm restart.
+   backup stays in $work. The updater restarts the host.
 
      expected=$(sha256sum "$image" | cut -d' ' -f1)
      ssh -T "$BMC" "cat > '$stage/image-bmc'" < "$image"
@@ -115,7 +115,6 @@ SH
 
    Wait for "Successfully updated" and the host reboot.
 
-4. To enable RVA23 emulation, press F2 during startup. In SG2044
-   Settings, set RVA23U64 instruction compatibility to Instructions
-   only. Save and restart. DEBUG firmware prints "SG2044 RVA23U64
-   mode 1" and loads fallback/opensbi-rva23 on the next boot.
+4. To enable RVA23U64 emulation, press F2 during startup and open
+   Platform Settings. Set RVA23U64 emulation to Instructions only, save
+   and restart.

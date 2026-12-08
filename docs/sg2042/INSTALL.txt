@@ -1,7 +1,7 @@
 SOPHGO SG2042 boot images
 
 Use openRuyi Linux ruyi/v7.3.5-5 or a kernel with the RISC-V EFI
-runtime MMIO fix and SG2042 protected-clocks support for EFI variable
+runtime MMIO fix and CONFIG_REGULATOR_FIXED_VOLTAGE=y for EFI variable
 services. Linux uses its native RTC driver to access the hardware clock.
 
 Use recovery-sd.img for an initial boot from an SD card. The 64 MiB
@@ -35,7 +35,11 @@ The update preserves UEFI variables on SPI1 and data outside those regions.
 If an earlier firmware stored your settings on SPI0, record the boot order
 and Setup settings before updating. Enter them again after the update.
 
-UEFI reserves SPI1 for firmware and protects its shared AHB clock,
-including on SD boots. Linux can use a separate flash connected to SPI0.
+UEFI reserves SPI1 for firmware, including on SD boots. It also adds an
+always-on regulator-fixed-clock node to the DTB that holds the AHB clock
+shared by SPI0 and SPI1. Build CONFIG_REGULATOR_FIXED_VOLTAGE into the
+kernel. As a module it loads after Linux disables unused clocks, and EFI
+variable writes fail until it binds. Linux can use a separate flash
+connected to SPI0.
 If SPI1 lacks a usable Ruyi variable partition, UEFI uses RAM variables
 for that boot. Booting from SD does not install the image to SPI.
