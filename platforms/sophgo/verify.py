@@ -33,7 +33,27 @@ def check_self(data, segments, entry):
             'incorrect entry point')
 
 
-def check_cbfs(build, rom, fd, sbi, boards, soc, payload_address, sbi_address):
+def check_sg2044_sbi_region(elf, start, limit, payload, payload_size):
+    size = limit - start
+    require(size > 0 and size & (size - 1) == 0 and start % size == 0,
+            'OpenSBI reservation must fit an aligned PMP region')
+    require(limit <= payload or payload + payload_size <= start,
+            'OpenSBI reservation overlaps the UEFI payload')
+
+    symbols = elf.get_section_by_name('.symtab')
+    fw_end = symbols.get_symbol_by_name('_fw_end')[0]['st_value']
+    platform = symbols.get_symbol_by_name('platform')[0]['st_value']
+    # SBI_PLATFORM_HART_STACK_SIZE_OFFSET in OpenSBI's platform ABI.
+    stack_offset, = elf.address_offsets(platform + 0x54, 4)
+    elf.stream.seek(stack_offset)
+    stack_size, = struct.unpack('<I', elf.stream.read(4))
+    # Generic OpenSBI uses a 512 KiB heap for the 64 harts on SG2044.
+    runtime_end = fw_end + 64 * stack_size + 512 * 1024
+    require(stack_size and start < fw_end and runtime_end <= limit,
+            f'OpenSBI runtime ends at {runtime_end:#x}, outside {start:#x}..{limit:#x}')
+
+
+def check_cbfs(build, rom, fd, sbi, boards, soc, payload_address, sbi_address, sbi_limit):
     tool = build / 'coreboot-normal/cbfstool'
     with tempfile.TemporaryDirectory() as temp:
         path = Path(temp) / 'entry'
@@ -50,6 +70,8 @@ def check_cbfs(build, rom, fd, sbi, boards, soc, payload_address, sbi_address):
             with path.open('rb') as src:
                 elf = ELFFile(src)
                 require(elf.header.e_entry == sbi_address, 'wrong OpenSBI link address')
+                if soc == 'sg2044':
+                    check_sg2044_sbi_region(elf, sbi_address, sbi_limit, payload_address, len(fd))
                 segments = [(b'CODE' if s['p_flags'] & 1 else b'DATA',
                              s['p_paddr'], s.data(), s['p_memsz'])
                             for s in elf.iter_segments() if s['p_type'] == 'PT_LOAD']
@@ -87,7 +109,11 @@ def main():
     boot = (stages / 'bootblock.raw.bin').read_bytes()
     boot_address = 0x40000000 if args.board == 'sg2042' else 0x90000000
     with (stages / 'bootblock.debug').open('rb') as stream:
-        require(ELFFile(stream).header.e_entry == boot_address, 'wrong SD bootblock entry')
+        boot_elf = ELFFile(stream)
+        require(boot_elf.header.e_entry == boot_address, 'wrong SD bootblock entry')
+        symbols = boot_elf.get_section_by_name('.symtab')
+        sbi_address, sbi_limit = (symbols.get_symbol_by_name(name)[0]['st_value']
+                                  for name in ('_opensbi', '_eopensbi'))
     rom = (build / 'zsbl.bin').read_bytes()
     fd = (build / (args.board.upper() + '.fd')).read_bytes()
     firmware = args.boot_firmware.read_bytes()
@@ -98,7 +124,7 @@ def main():
         boards = {'sg2042-evb-v1': 'sophgo,sg2042-evb-v1',
                   'sg2042-milkv-pioneer': 'milkv,pioneer',
                   'sg2042-evb-v2': 'sophgo,sg2042-evb-v2'}
-        payload_address, sbi_address = 0x02000000, 0x00200000
+        payload_address = 0x02000000
         entries = [(b'fip.bin', 0x30000, 0, firmware),
                    (b'ruyi-vars', 0x700000, 0, b'\xff' * 0x90000),
                    (b'zsbl.bin', 0x800000, 0x40000000, rom)]
@@ -107,14 +133,14 @@ def main():
     else:
         boards = {'sg2044-sophgo-srd3-10': 'sophgo,srd3-10',
                   'sg2044-sophgo-srd3-12': 'sophgo,srd3-12'}
-        payload_address, sbi_address = 0x80200000, 0x80000000
+        payload_address = 0x80200000
         directory = 'riscv64/'
         entries = [(b'fsbl.bin', 0x81000, 0x7010080000, firmware),
                    (b'ruyi-vars', 0xe00000, 0, b'\xff' * 0x30000),
                    (b'zsbl.bin', 0x1000000, 0x90000000, rom)]
         check_spi(build, 0x80000, entries)
     check_cbfs(build, build / 'zsbl.bin', fd, args.sbi, boards, args.board,
-               payload_address, sbi_address)
+               payload_address, sbi_address, sbi_limit)
 
     sd = build / 'recovery-sd.img'
     with sd.open('rb') as stream:
