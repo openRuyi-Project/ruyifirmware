@@ -45,6 +45,10 @@ with emulation initially disabled. Existing saved settings take precedence.
 Set `X64EMU_ENABLE=FALSE` explicitly to omit the emulator, its Setup option
 and the AMD GOP.
 
+The firmware also drives the ASPEED BMC display. On the SRD3-12, UEFI
+output appears on the BMC display and its remote console without driver
+emulation.
+
 ## SRD3-10 Ethernet
 
 Use **Platform Settings** in Setup to enable PXE or HTTP boot on the
