@@ -68,7 +68,8 @@ J90039 (MCU)        NC       MCU TX      MCU RX      GND
 ```
 
 The [Pioneer v1.2 schematic](https://github.com/milkv-pioneer/pioneer-files/blob/main/hardware/milk-v_pioneer_SCH_v1.2.pdf)
-shows J90039 on sheet 4 and J2007, J10 and J90038 on sheet 13.
+shows J2005, U2009 and J90039 on sheet 4 and J2007, J10 and J90038 on
+sheet 13.
 
 ### Use a serial console
 
@@ -82,6 +83,39 @@ also connect adapter TX. Leave the adapter's power lead disconnected.
 | SCP (early boot and DRAM initialization) | J2007 UART1 | 13 | 15 | 17 |
 | C920V1 (alternate UART0 header) | J90038 | 4 | 2 | 3 |
 | Management MCU (power control) | J90039 | 4 | 2 | 3 |
+
+### Connect an SWD probe to J2005
+
+Use J2005 for the GD32E503VCT6 management MCU (U2009). It is the
+six-pin header marked 24 in the [Pioneer board overview](https://milkv.io/docs/pioneer/overview).
+
+Set the probe and the debugger to **SWD**. J2005 uses 3.3 V logic
+and does not support four-wire JTAG. On probes that share SWD and
+JTAG pins, TCK carries SWCLK and TMS carries SWDIO in SWD mode.
+
+Disconnect the board's power supply, including standby power, before
+wiring. Use the pin 1 marking next to J2005 to orient the connector.
+A white dot can help locate pin 1. The schematic symbol does not show
+the physical orientation. If you cannot confirm pin 1, stop before
+connecting any wires.
+
+| J2005 pin | Board signal | Probe pin | Connection |
+| --- | --- | --- | --- |
+| 1 | `TEST_MOD` | None | Leave open. |
+| 2 | `GND` | GND | Required. Connect the probe and board grounds. |
+| 3 | `MCU_SWCLK` | SWCLK (TCK) | Required. Connects to PA14 through R2024 (22 Ω). |
+| 4 | `MCU_SWDIO` | SWDIO (TMS) | Required. Connects to PA13 through R2023 (22 Ω). |
+| 5 | `MCU_NRST` | NRST | Optional. Recommended for hardware reset. |
+| 6 | `VDD_MCU` | VTREF or VREF | 3.3 V reference. Connect only to a voltage-sense input. |
+
+Connect pins 2, 3 and 4 at a minimum. If the probe has a VTREF or
+VREF input, connect it to pin 6 for voltage sensing. **Never power
+the board through pin 6.** Leave the probe's power output disconnected.
+Restore power through the board's normal supply before starting the
+debugger.
+
+J90039, marked `MCU-DEBUG`, is the MCU serial console
+(`MCU_USART1_TX` and `MCU_USART1_RX`). Use J2005 for SWD.
 
 ### Connect CKLink to J10
 
