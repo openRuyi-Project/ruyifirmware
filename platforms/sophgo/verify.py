@@ -33,6 +33,25 @@ def check_self(data, segments, entry):
             'incorrect entry point')
 
 
+def check_sg2042_sbi_entry(elf, start, limit):
+    require(start == 0 and elf.header.e_entry == start, 'SG2042 OpenSBI must start at zero')
+    symbols = elf.get_section_by_name('.symtab')
+    require(symbols is not None, 'missing OpenSBI symbols')
+    for name in ('_fw_start', '_thead_tlb_flush_fixup_trap_handler', '_trap_handler'):
+        entries = symbols.get_symbol_by_name(name)
+        require(entries and len(entries) == 1, f'missing or ambiguous OpenSBI symbol {name}')
+        address = entries[0]['st_value']
+        if name == '_fw_start':
+            require(address == start, 'OpenSBI firmware base differs from its entry point')
+        require(start <= address < start + 0x1000, f'{name} is outside the first page')
+        require(any(seg['p_type'] == 'PT_LOAD' and seg['p_flags'] & 1 and
+                    seg['p_paddr'] <= address < seg['p_paddr'] + seg['p_filesz']
+                    for seg in elf.iter_segments()), f'{name} is outside executable code')
+    for seg in elf.iter_segments():
+        if seg['p_type'] == 'PT_LOAD':
+            require(seg['p_paddr'] + seg['p_memsz'] <= limit, 'OpenSBI exceeds its reservation')
+
+
 def check_sg2044_sbi_region(elf, start, limit, payload, payload_size):
     size = limit - start
     require(size > 0 and size & (size - 1) == 0 and start % size == 0,
@@ -70,7 +89,9 @@ def check_cbfs(build, rom, fd, sbi, boards, soc, payload_address, sbi_address, s
             with path.open('rb') as src:
                 elf = ELFFile(src)
                 require(elf.header.e_entry == sbi_address, 'wrong OpenSBI link address')
-                if soc == 'sg2044':
+                if soc == 'sg2042':
+                    check_sg2042_sbi_entry(elf, sbi_address, sbi_limit)
+                elif soc == 'sg2044':
                     check_sg2044_sbi_region(elf, sbi_address, sbi_limit, payload_address, len(fd))
                 segments = [(b'CODE' if s['p_flags'] & 1 else b'DATA',
                              s['p_paddr'], s.data(), s['p_memsz'])
