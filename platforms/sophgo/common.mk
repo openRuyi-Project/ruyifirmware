@@ -3,7 +3,7 @@ PACKAGE_COMMON :=
 
 .PHONY: sophgo-boot-firmware
 sophgo-boot-firmware:
-	cd "$(ROOT)/platforms/$(BOARD)" && sha256sum -c SHA256SUMS
+	cd "$(ROOT)/platforms/$(PACKAGE_BOARD)" && sha256sum -c SHA256SUMS
 
 SOPHGO_DTS_DIR := $(SOURCES)/linux/arch/riscv/boot/dts/sophgo
 SOPHGO_DTB_FILES := $(addprefix $(BUILD)/,$(addsuffix .dtb,$(SOPHGO_DTBS)))
@@ -26,6 +26,9 @@ normal: sophgo-boot-firmware edk2-normal dtb coreboot-normal
 	for name in $(SOPHGO_DTBS); do
 	  coreboot-normal/cbfstool "$$rom" add -n "$$name.dtb" -t raw -a 8 -f "$$name.dtb"
 	done
+ifneq ($(SOPHGO_EXPLICIT_BOARD_DTB),)
+	coreboot-normal/cbfstool "$$rom" add -n board.dtb -t raw -a 8 -f "$(SOPHGO_EXPLICIT_BOARD_DTB)"
+endif
 	coreboot-normal/cbfstool "$$rom" add-flat-binary -n fallback/payload -c lzma \
 	  -f "$(FD_FILE)" -l $(PAYLOAD_ADDRESS) -e $(PAYLOAD_ADDRESS)
 ifneq ($(SOPHGO_COMPAT_SBI),)
@@ -55,6 +58,9 @@ ifneq ($(SOPHGO_SD_DTBS),)
 	  mcopy "$(BUILD)/$$name.dtb" p:/riscv64/
 	done
 endif
+ifneq ($(SOPHGO_EXPLICIT_BOARD_DTB),)
+	mcopy "$(BUILD)/$(SOPHGO_EXPLICIT_BOARD_DTB)" p:/riscv64/board.dtb
+endif
 	mv recovery-sd.img "$(BUILD)/"
 
 source-info: sophgo-boot-firmware
@@ -62,7 +68,7 @@ source-info: sophgo-boot-firmware
 	for tree in coreboot opensbi edk2 edk2-ruyi edk2-platforms linux MultiArchUefiPkg unicorn; do
 	  printf '%-20s %s\n' "$$tree" "$$(git -C "$(SOURCES)/$$tree" rev-parse HEAD)"
 	done > "$(BUILD)/source-revisions.txt"
-	cat "$(ROOT)/platforms/$(BOARD)/SHA256SUMS" >> "$(BUILD)/source-revisions.txt"
+	cat "$(ROOT)/platforms/$(PACKAGE_BOARD)/SHA256SUMS" >> "$(BUILD)/source-revisions.txt"
 	git -C "$(ROOT)" submodule status --recursive > "$(BUILD)/submodules.txt"
 	$(CROSS_COMPILE)gcc --version > "$(BUILD)/toolchain.txt"
 	printf 'BOARD=%s\nTARGET=%s\nCOREBOOT_LOGLEVEL=%s\nOPENSBI_FW_OPTIONS=%s\n' \
@@ -70,4 +76,4 @@ source-info: sophgo-boot-firmware
 	$(record_emulation_options)
 
 verify: all
-	$(PYTHON) "$(ROOT)/platforms/sophgo/verify.py" "$(BUILD)" "$(SOPHGO_BOOT_FIRMWARE)" "$(SBI_FIRMWARE)" --board $(BOARD)
+	$(PYTHON) "$(ROOT)/platforms/sophgo/verify.py" "$(BUILD)" "$(SOPHGO_BOOT_FIRMWARE)" "$(SBI_FIRMWARE)" --board $(PACKAGE_BOARD) $(SOPHGO_VERIFY_FLAGS)

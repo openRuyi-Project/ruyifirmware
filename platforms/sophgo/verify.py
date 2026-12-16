@@ -52,7 +52,7 @@ def check_sg2042_sbi_entry(elf, start, limit):
             require(seg['p_paddr'] + seg['p_memsz'] <= limit, 'OpenSBI exceeds its reservation')
 
 
-def check_sg2044_sbi_region(elf, start, limit, payload, payload_size):
+def check_sbi_region(elf, start, limit, payload, payload_size, harts):
     size = limit - start
     require(size > 0 and size & (size - 1) == 0 and start % size == 0,
             'OpenSBI reservation must fit an aligned PMP region')
@@ -62,17 +62,22 @@ def check_sg2044_sbi_region(elf, start, limit, payload, payload_size):
     symbols = elf.get_section_by_name('.symtab')
     fw_end = symbols.get_symbol_by_name('_fw_end')[0]['st_value']
     platform = symbols.get_symbol_by_name('platform')[0]['st_value']
-    # SBI_PLATFORM_HART_STACK_SIZE_OFFSET in OpenSBI's platform ABI.
-    stack_offset, = elf.address_offsets(platform + 0x54, 4)
-    elf.stream.seek(stack_offset)
-    stack_size, = struct.unpack('<I', elf.stream.read(4))
-    # Generic OpenSBI uses a 512 KiB heap for the 64 harts on SG2044.
-    runtime_end = fw_end + 64 * stack_size + 512 * 1024
-    require(stack_size and start < fw_end and runtime_end <= limit,
+    # Before generic platform init, hart_count holds SBI_HARTMASK_MAX_BITS.
+    # Read hart_count, hart_stack_size and the empty heap from struct sbi_platform.
+    offset, = elf.address_offsets(platform + 0x50, 12)
+    elf.stream.seek(offset)
+    mask_bits, stack_size, heap_base = struct.unpack('<III', elf.stream.read(12))
+    require(mask_bits >= harts and stack_size > 0, 'invalid OpenSBI hart configuration')
+    # Mirror fw_platform_calculate_heap_size() for the RV64 generic platform.
+    # Each TLB request has 24 bytes of fields followed by an RV64 hart mask.
+    request_size = 24 + 8 * ((mask_bits + 63) // 64)
+    heap = heap_base + 4096 * harts + request_size * harts * harts
+    runtime_end = fw_end + harts * stack_size + ((heap + 1023) & ~1023)
+    require(start < fw_end and runtime_end <= limit,
             f'OpenSBI runtime ends at {runtime_end:#x}, outside {start:#x}..{limit:#x}')
 
 
-def check_cbfs(build, rom, fd, sbi, boards, soc, payload_address, sbi_address, sbi_limit):
+def check_cbfs(build, rom, fd, sbi, boards, soc, payload_address, sbi_address, sbi_limit, explicit_board):
     tool = build / 'coreboot-normal/cbfstool'
     with tempfile.TemporaryDirectory() as temp:
         path = Path(temp) / 'entry'
@@ -83,7 +88,20 @@ def check_cbfs(build, rom, fd, sbi, boards, soc, payload_address, sbi_address, s
             name += '.dtb'
             require(extract(name) == (build / name).read_bytes(), f'{name} differs from Linux DTB')
             actual = subprocess.check_output(['fdtget', path, '/', 'compatible'], text=True).split()
-            require(actual == [compatible, 'sophgo,' + soc], f'{name} has wrong board compatible')
+            expected = [compatible, 'sophgo,' + soc]
+            if compatible == 'sophgo,sg2042-pisces':
+                expected.insert(1, 'sophgo,sg2042-dual')
+            require(actual == expected, f'{name} has wrong board compatible')
+        if soc == 'sg2042':
+            listing = subprocess.check_output([tool, rom, 'print'], text=True)
+            names = {name for name in (line.split()[0] for line in listing.splitlines() if line.strip())
+                     if name.endswith('.dtb')}
+            expected_dtbs = {name + '.dtb' for name in boards}
+            if explicit_board:
+                expected_dtbs.add('board.dtb')
+                require(extract('board.dtb') == (build / 'sg2042-sophgo-pisces.dtb').read_bytes(),
+                        'SPI board.dtb differs from the Pisces DTB')
+            require(names == expected_dtbs, 'unexpected SG2042 SPI device trees')
         check_self(extract('fallback/payload'), [(b'CODE', payload_address, fd, len(fd))], payload_address)
         def check_opensbi(name, path):
             with path.open('rb') as src:
@@ -91,8 +109,8 @@ def check_cbfs(build, rom, fd, sbi, boards, soc, payload_address, sbi_address, s
                 require(elf.header.e_entry == sbi_address, 'wrong OpenSBI link address')
                 if soc == 'sg2042':
                     check_sg2042_sbi_entry(elf, sbi_address, sbi_limit)
-                elif soc == 'sg2044':
-                    check_sg2044_sbi_region(elf, sbi_address, sbi_limit, payload_address, len(fd))
+                check_sbi_region(elf, sbi_address, sbi_limit, payload_address, len(fd),
+                                 128 if explicit_board else 64)
                 segments = [(b'CODE' if s['p_flags'] & 1 else b'DATA',
                              s['p_paddr'], s.data(), s['p_memsz'])
                             for s in elf.iter_segments() if s['p_type'] == 'PT_LOAD']
@@ -123,8 +141,10 @@ def main():
     parser.add_argument('build', type=Path)
     parser.add_argument('boot_firmware', type=Path)
     parser.add_argument('--board', choices=('sg2042', 'sg2044'), default='sg2042')
+    parser.add_argument('--pisces', action='store_true', help='expect board.dtb in both Pisces SPI and SD images')
     parser.add_argument('sbi', type=Path)
     args = parser.parse_args()
+    require(not args.pisces or args.board == 'sg2042', 'Pisces requires SG2042')
     build = args.build.resolve()
     stages = build / 'coreboot-normal/cbfs/fallback'
     boot = (stages / 'bootblock.raw.bin').read_bytes()
@@ -142,9 +162,12 @@ def main():
     require(len(fd) == 0x800000 and fd[40:44] == b'_FVH' and
             struct.unpack_from('<Q', fd, 32)[0] == len(fd), 'wrong Ruyi code volume')
     if args.board == 'sg2042':
-        boards = {'sg2042-evb-v1': 'sophgo,sg2042-evb-v1',
-                  'sg2042-milkv-pioneer': 'milkv,pioneer',
-                  'sg2042-evb-v2': 'sophgo,sg2042-evb-v2'}
+        if args.pisces:
+            boards = {'sg2042-sophgo-pisces': 'sophgo,sg2042-pisces'}
+        else:
+            boards = {'sg2042-evb-v1': 'sophgo,sg2042-evb-v1',
+                      'sg2042-milkv-pioneer': 'milkv,pioneer',
+                      'sg2042-evb-v2': 'sophgo,sg2042-evb-v2'}
         payload_address = 0x02000000
         entries = [(b'fip.bin', 0x30000, 0, firmware),
                    (b'ruyi-vars', 0x700000, 0, b'\xff' * 0x90000),
@@ -161,9 +184,10 @@ def main():
                    (b'zsbl.bin', 0x1000000, 0x90000000, rom)]
         check_spi(build, 0x80000, entries)
     check_cbfs(build, build / 'zsbl.bin', fd, args.sbi, boards, args.board,
-               payload_address, sbi_address, sbi_limit)
+               payload_address, sbi_address, sbi_limit, args.pisces)
 
     sd = build / 'recovery-sd.img'
+    require(sd.stat().st_size == 64 * 1024 * 1024, 'unexpected SD image size')
     with sd.open('rb') as stream:
         mbr = stream.read(512)
         start, sectors = struct.unpack_from('<II', mbr, 454)
@@ -181,6 +205,13 @@ def main():
     if args.board == 'sg2042':
         for name in boards:
             files[f'riscv64/{name}.dtb'] = (build / f'{name}.dtb').read_bytes()
+        if args.pisces:
+            files['riscv64/board.dtb'] = files['riscv64/sg2042-sophgo-pisces.dtb']
+        entries = subprocess.check_output(['mdir', '-b', '-i', f'{sd}@@{512 * start}',
+                                           '::/riscv64/'], text=True).splitlines()
+        names = {line.lower().removeprefix('::/') for line in entries if line.lower().endswith('.dtb')}
+        require(names == {name for name in files if name.endswith('.dtb')},
+                'unexpected SG2042 SD device trees')
     for name, content in files.items():
         actual = subprocess.check_output(['mcopy', '-i', f'{sd}@@{512 * start}', '::/' + name, '-'])
         require(actual == content, f'SD {name} differs')
@@ -190,6 +221,9 @@ def main():
             digest = hashlib.file_digest(stream, 'sha256').hexdigest()
         images[path.name] = {'size': path.stat().st_size, 'sha256': digest}
     checks = {'board': args.board, 'images': images}
+    if args.pisces:
+        checks['pisces'] = {'sd_board_override': True, 'spi_board_override': True,
+                            'dtb_sha256': hashlib.sha256(files['riscv64/sg2042-sophgo-pisces.dtb']).hexdigest()}
     (build / 'image-checks.json').write_text(json.dumps(checks, indent=2) + '\n')
 
 
