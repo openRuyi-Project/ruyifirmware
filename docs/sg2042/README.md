@@ -1,26 +1,71 @@
 # SOPHGO SG2042
 
-One firmware image contains the device trees for three single-socket
-SG2042 boards. The SCP initializes DRAM and releases the C920V1 harts.
-Coreboot reads the board ID that the SCP records at `0x703001023c`.
+Use the `sg2042` package for Milk-V Pioneer or a single-socket EVB.
+Use `sg2042-pisces` for SOPHGO Pisces SRA1-20. The two packages have
+different boot images. See [installation instructions](INSTALL.txt).
 
 | Board ID | Board | Device tree |
 | --- | --- | --- |
 | `0x02` | SOPHGO EVB v1 | `sg2042-evb-v1.dtb` |
 | `0x03` | Milk-V Pioneer | `sg2042-milkv-pioneer.dtb` |
+| `0x04` | SOPHGO Pisces SRA1-20 | `sg2042-sophgo-pisces.dtb` |
 | `0x05` | SOPHGO EVB v2 | `sg2042-evb-v2.dtb` |
 
-The SCP reads the board identity from the MCU. On SD it opens the
-matching file in `/riscv64/`. On SPI1 it looks for a partition with
-that filename, then for the same file in the coreboot filesystem inside
-`zsbl.bin`. Both release images include all three board DTBs.
+Coreboot selects the named device tree by board ID. It updates the
+memory ranges and CPU status before handing the tree to OpenSBI and
+EDK II. The operating system receives this tree from UEFI.
 
-To supply a custom DTB for SCP PCIe setup, use the filename and root
-compatible for your board. Coreboot selects its own copy from
-`zsbl.bin` by board ID. It adds the installed memory ranges and disabled
-CPU clusters and passes the tree to OpenSBI and EDK2. EDK2 publishes
-the system device tree to the operating system. Coreboot stops on
-other board IDs, including Pisces (`0x04`).
+## Dual-socket Pisces
+
+SOPHGO Pisces SRA1-20 has two SG2042 sockets, up to 128 C920V1 harts
+and eight DDR channels. Download the **sg2042-pisces** package.
+
+Follow [Install through OpenBMC](INSTALL.txt) to write the same
+`normal-spi.bin` to SPI1 on socket 0 and SPI3 on socket 1. Run the
+commands from the extracted package on a Linux workstation.
+Installation resets UEFI variables and selects **Compact**.
+
+UEFI reserves both boot flashes. The single-flash **Firmware Update**
+action is unavailable on Pisces. For SD recovery, write the same
+`recovery-sd.img` to each socket's boot card.
+
+### Linux and memory layout
+
+Build Linux with `CONFIG_NUMA=y`, `CONFIG_NR_CPUS` at least 128 and
+`CONFIG_NODES_SHIFT` at least 3 for all eight NUMA nodes.
+Use **Compact** with openRuyi Linux `ruyi/v7.3.9-3`. Add
+`pcie_ports=compat` to the kernel command line to leave the limited
+MSI vectors available to endpoint devices.
+
+| Memory layout | Socket 0 DDR base | Socket 1 DDR base | Capacity |
+| --- | --- | --- | --- |
+| Compact (default) | 0 | 64 GiB | Four 16 GiB channels per socket. Each channel needs at least 16 GiB installed. |
+| High memory | 0 | 512 GiB | Installed capacity of each mapped channel. |
+
+Compact mode maps 128 GiB. The PCIe aperture from 3 to 4 GiB leaves
+127 GiB before firmware reservations. SMBIOS reports installed capacity
+separately. Both modes use the same DTB. Firmware updates the memory
+nodes and NUMA assignments at boot.
+
+High memory requires a kernel with RV64 HIGHMEM and EFI support for
+Pisces memory above the Sv39 direct map. The Linux tag above lacks
+these two extensions. With a compatible kernel, select **Platform Settings**
+and **Dual-socket memory layout**. Save the setting and
+power-cycle both sockets together. Without a usable SPI1 variable
+store the board boots in compact mode.
+
+### PCIe and boot devices
+
+Each socket exposes a Microchip Switchtec PFX PM40052 on its PCIe root
+port. The PM40052 is a 52-lane PCIe Gen 4 switch with PCI ID `11f8:4052`.
+The NVMe drives are downstream of the switch on socket 0.
+[Microchip Switchtec PFX Gen 4 product brief](https://www.microchip.com/content/dam/mchp/documents/DCS/ProductDocuments/Brochures/00002866D.pdf)
+
+UEFI enumerates the SD and eMMC controllers on socket 0. Linux can
+use the controllers on both sockets.
+
+The ASPEED AST2600 BMC provides the remote KVM console. Its VGA
+function appears on the host PCIe bus as `1a03:2000`.
 
 ## Milk-V Pioneer debug headers
 
@@ -194,20 +239,30 @@ Build on Ubuntu 26.04 with the distribution's RISC-V GCC. In release
 CBFS file header. The build now links coreboot with its own integer
 helpers and omits the toolchain's `libgcc.a` from the coreboot stages.
 
-From the repository root, run:
+From the repository root, set `board` for the target machine.
+
+| Board | Shell command |
+| --- | --- |
+| Milk-V Pioneer or SOPHGO EVB | `board=sg2042` |
+| SOPHGO Pisces SRA1-20 | `board=sg2042-pisces` |
+
+Run the build in the same shell.
 
 ```sh
 sudo bash ci/install-deps.sh
-make BOARD=sg2042 prepare
-make BOARD=sg2042 TARGET=RELEASE package
+make BOARD="$board" prepare
+make BOARD="$board" TARGET=RELEASE package
 ```
 
-The package in `dist/sg2042/RELEASE/` contains both boot images.
+The build compiles the device trees from the pinned Linux source and
+places the files in `dist/$board/RELEASE/`. The Pisces SPI image
+contains the Pisces DTB by name and as `board.dtb` in CBFS. The SD
+image contains the same two files in `/riscv64/`.
 
 | File | Use |
 | --- | --- |
-| `recovery-sd.img` | Write to a whole microSD card to boot the firmware from SD. |
-| `normal-spi.bin` | Select in UEFI Setup under Firmware Update to install to SPI. |
+| `recovery-sd.img` | Write the image to the entire SD card. |
+| `normal-spi.bin` | Use Firmware Update on Pioneer and the EVBs. Use OpenBMC on Pisces. |
 
 Use `TARGET=DEBUG` for boot diagnostics. See [INSTALL.txt](INSTALL.txt)
 for installation and for using an existing FAT32 card.

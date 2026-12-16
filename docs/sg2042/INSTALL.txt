@@ -1,25 +1,36 @@
 SOPHGO SG2042 boot images
 
-Use openRuyi Linux ruyi/v7.3.5-5 or a kernel with the RISC-V EFI
-runtime MMIO fix and CONFIG_REGULATOR_FIXED_VOLTAGE=y for EFI variable
-services. Linux uses its native RTC driver to access the hardware clock.
+Select the package for your board before writing an image.
+
+  sg2042          Milk-V Pioneer and SOPHGO EVB v1 or v2
+  sg2042-pisces   Dual-socket SOPHGO Pisces SRA1-20
+
+For Pisces, follow the OpenBMC instructions below. Use the same image
+on both sockets. For SD recovery, write recovery-sd.img to the boot
+card for each socket. Remove the cards before testing SPI boot.
+
+Milk-V Pioneer and SOPHGO EVB
+-----------------------------
+
+Use openRuyi Linux ruyi/v7.3.9-3 or a compatible kernel with the
+RISC-V EFI runtime MMIO fix. Linux uses its native RTC driver to
+access the hardware clock.
 
 Use recovery-sd.img for an initial boot from an SD card. The 64 MiB
-image contains an MBR and one FAT32 partition. Verify the package first:
+image contains an MBR and one FAT32 partition. Verify the package first.
 
   sha256sum -c SHA256SUMS
 
 Write recovery-sd.img to the whole card with a disk image writer.
 This replaces its partition table and contents. Select the board's SD
-boot mode. The FAT root contains fip.bin (SCP firmware) and zsbl.bin
-(coreboot with OpenSBI and EDK2). The riscv64 directory contains the
-three board device trees for the SCP.
+boot mode. The FAT root contains fip.bin and zsbl.bin. The riscv64
+directory contains the board device trees.
 
 To keep an existing card with an MBR and a FAT32 first partition, mount
 the partition and copy the boot files and board device trees. The
 commands below replace existing files with the same names. If you use a
-custom SCP device tree, save it first and restore it under your board's
-filename after copying. For a partition mounted at /mnt/sd, run:
+custom device tree, save it first and restore it under the board
+filename after copying. These commands assume a mount point of /mnt/sd.
 
   mcopy -o -i recovery-sd.img@@1048576 ::fip.bin ::zsbl.bin /mnt/sd/
   mkdir -p /mnt/sd/riscv64
@@ -27,19 +38,179 @@ filename after copying. For a partition mounted at /mnt/sd, run:
 
 Unmount the partition before removing the card.
 
-To install or update SPI firmware, copy normal-spi.bin and its matching
+On Pioneer and the EVBs, copy normal-spi.bin and its matching
 SHA256SUMS to a FAT filesystem. Press F2, open Firmware Update and select
 the .bin file. Setup verifies its checksum and board layout. It writes and
-reads back the boot files on SPI1 before committing the SCP partition table.
+reads back the boot files on SPI1 before updating the partition table.
 The update preserves UEFI variables on SPI1 and data outside those regions.
 If an earlier firmware stored your settings on SPI0, record the boot order
 and Setup settings before updating. Enter them again after the update.
 
-UEFI reserves SPI1 for firmware, including on SD boots. It also adds an
-always-on regulator-fixed-clock node to the DTB that holds the AHB clock
-shared by SPI0 and SPI1. Build CONFIG_REGULATOR_FIXED_VOLTAGE into the
-kernel. As a module it loads after Linux disables unused clocks, and EFI
-variable writes fail until it binds. Linux can use a separate flash
-connected to SPI0.
+UEFI reserves SPI1 for firmware, including on SD boots. Linux can use
+a separate flash connected to SPI0. The pinned kernel keeps the shared
+flash clock on. With older kernels that lack this change, enable
+CONFIG_REGULATOR_FIXED_VOLTAGE=y so the clock stays on during boot.
 If SPI1 lacks a usable Ruyi variable partition, UEFI uses RAM variables
 for that boot. Booting from SD does not install the image to SPI.
+
+SOPHGO Pisces SRA1-20
+---------------------
+
+Use openRuyi Linux ruyi/v7.3.9-3 with the default Compact memory layout.
+Enable CONFIG_NUMA=y. Set CONFIG_NR_CPUS to at least 128 and
+CONFIG_NODES_SHIFT to at least 3. Add pcie_ports=compat to the Linux
+command line. UEFI reserves SPI1 and SPI3.
+
+Install through OpenBMC
+~~~~~~~~~~~~~~~~~~~~~~
+
+Use this procedure only on SOPHGO Pisces SRA1-20. It writes the same
+16 MiB normal-spi.bin to SPI1 on socket 0 and SPI3 on socket 1. It
+resets UEFI variables and selects Compact for the next boot. The last
+48 MiB of each chip must match and will be left intact.
+
+1. Keep the BMC powered. Stop any other host flash operation. Shut down
+   the host. Use Bash on a Linux workstation in the extracted
+   sg2042-pisces package directory. Replace BMC_HOSTNAME with the BMC
+   address. Keep this terminal open for step 2.
+
+     BMC=root@BMC_HOSTNAME
+     power=off
+
+   Start with power=off. See "Flash not detected" below if the BMC
+   cannot find the NOR devices.
+
+2. Run the entire block below. It verifies the package, copies the image
+   to the BMC and finds image-host0 and image-host1 by chip select.
+   MTD numbers can change after the BMC probes the flash. Do not reset
+   the BMC or change the host power state during the operation.
+
+(
+set -eu
+[[ $power = off || $power = on ]]
+sha256sum -c SHA256SUMS
+grep -qx 'BOARD=sg2042-pisces' build-options.txt
+test "$(stat -Lc %s normal-spi.bin)" = 16777216
+sum=$(sha256sum normal-spi.bin)
+image=$(ssh -T "$BMC" 'set -e; umask 077; f=$(mktemp /tmp/pisces.XXXXXXXX)
+    cat > "$f"; echo "$f"' < normal-spi.bin)
+[[ $image =~ ^/tmp/pisces\.[[:alnum:]]{8}$ ]]
+ssh -T "$BMC" "sh -s -- '$power' '$image' '${sum%% *}'" <<'SH'
+set -eu -o pipefail
+power=$1
+image=$2
+trap 'rm -f "$image"' EXIT
+echo "$3  $image" | sha256sum -c -
+exec 9>/run/ruyi-pisces-spi.lock
+flock -n 9
+check_power() {
+    test "$(ipmitool chassis power status)" = "Chassis Power is $power"
+}
+check_power
+test "$(gpiofind CPUA_Flash_H0)" = 'gpiochip0 56'
+test "$(gpiofind CPUA_Flash_H1)" = 'gpiochip0 57'
+test "$(gpiofind CPUB_Flash_H2)" = 'gpiochip0 58'
+test "$(gpiofind CPUB_Flash_H3)" = 'gpiochip0 59'
+owner() {
+    dir=$(devmem 0x1e780024 32) || return 1
+    val=$(devmem 0x1e780020 32) || return 1
+    test "$((dir >> 24 & 15))" = 15 && test "$((val >> 24 & 15))" = "$1"
+}
+ctrl=1e630000.spi
+dt=/sys/firmware/devicetree/base/ahb/spi@1e630000
+test "$(readlink -f "/sys/bus/platform/devices/$ctrl/of_node")" = "$dt"
+owner 15
+finish() {
+    rc=$?
+    trap - EXIT HUP INT TERM
+    gpioset 0 56=1 57=1 58=1 59=1
+    sleep 1
+    owner 15
+    echo 'Flash ownership returned to host'
+    rm -f "$image"
+    exit "$rc"
+}
+trap finish EXIT
+trap 'exit 1' HUP INT TERM
+gpioset 0 56=0 57=0 58=0 59=0
+sleep 1
+owner 0
+driver=/sys/bus/platform/drivers/ASPEED_FMC_SPI
+if test -d "$driver/$ctrl"; then echo "$ctrl" > "$driver/unbind"; fi
+echo "$ctrl" > "$driver/bind"
+sleep 1
+
+# Resolve both 64 MiB NOR devices before writing either one.
+for cs in 0 1; do
+    spi=/sys/bus/spi/devices/spi1.$cs
+    test "$(readlink -f "$spi/of_node")" = "$dt/flash@$cs"
+    set -- "$spi"/mtd/mtd*/name
+    if ! test -e "$1"; then
+        echo "Flash not detected on spi1.$cs. No write started."
+        exit 1
+    fi
+    name=$(grep -lx "image-host$cs" "$@")
+    mtd=${name%/name}
+    test "$(cat "$mtd/type")" = nor
+    test "$(cat "$mtd/size")" = 67108864
+    erase=$(cat "$mtd/erasesize")
+    test "$erase" -gt 0
+    test "$((16777216 % erase))" = 0
+    dev=/dev/${mtd##*/}
+    test -c "$dev" && test -c "${dev}ro" || exit 1
+    if test "$cs" = 0; then spi1=$dev; else spi3=$dev; fi
+done
+test "$spi1" != "$spi3"
+expected() {
+    { cat "$image" && dd if="${1}ro" bs=1048576 skip=16; } | sha256sum
+}
+first=$(expected "$spi1")
+second=$(expected "$spi3")
+if test "$first" != "$second"; then
+    echo 'Flash tails differ. No write started.'
+    exit 1
+fi
+for dev in "$spi1" "$spi3"; do
+    check_power
+    owner 0
+    echo "Writing $dev"
+    flashcp "$image" "$dev"
+    echo "${first%% *}  ${dev}ro" | sha256sum -c -
+done
+check_power
+echo 'Both chips verified'
+SH
+)
+
+3. Confirm that the block succeeded and printed both messages.
+
+     Both chips verified
+     Flash ownership returned to host
+
+   Remove the boot SD cards and cold-start both sockets together.
+
+Flash not detected
+~~~~~~~~~~~~~~~~~~
+
+Only retry with power=on if the BMC reported "Flash not detected"
+with the host off and then printed "Flash ownership returned to host".
+Other failures require separate investigation.
+
+On Ruyi Firmware, power on the host, press F12 and select UEFI Shell.
+Press Esc to skip startup.nsh. The built-in shell disables the UEFI
+watchdog. Wait for the Shell> prompt and leave it idle. If an external
+watchdog can reset the host, stop it before proceeding. Never run this
+update with the host OS running.
+
+In the same workstation terminal, set the following value and repeat
+step 2. After a successful update, complete step 3.
+
+  power=on
+
+Interrupted update
+~~~~~~~~~~~~~~~~~~
+
+If a write fails, keep the host off or at the idle UEFI Shell prompt.
+After flash ownership returns to the host, repeat step 2 with the same
+image. If the tails differ or ownership is uncertain, stop. Do not
+boot from a partially updated pair.
