@@ -1,10 +1,12 @@
 # SpacemiT K3
 
-Ruyi Firmware provides UEFI boot and setup for the SpacemiT K3 Pico ITX.
-It can boot from UFS, NVMe and USB storage.
+The K3 Pico ITX and CoM260 IFX use the same firmware image. The firmware
+reads the module EEPROM at startup and selects the board device tree.
+UEFI supports UFS, NVMe and USB storage. Press F12 to select the NVMe
+drive if a USB installer starts first.
 
 See [installation instructions](INSTALL.txt) for flashing and USB RAM recovery.
-See [EC updates](EC.txt) for embedded-controller firmware.
+The [EC update instructions](EC.txt) apply to Pico ITX and DEB1 only.
 
 ## Build
 
