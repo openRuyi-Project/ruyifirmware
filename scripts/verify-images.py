@@ -94,10 +94,9 @@ def filename(value):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument('build', type=Path)
-    for name in ('fd', 'dtb'):
-        parser.add_argument('--' + name, type=filename, required=True)
-    for name in ('dtb-entry', 'compatible'):
-        parser.add_argument('--' + name, required=True)
+    parser.add_argument('--fd', type=filename, required=True)
+    parser.add_argument('--dtb', nargs=3, action='append', required=True,
+                        metavar=('FILE', 'ENTRY', 'COMPATIBLE'))
     parser.add_argument('--images', nargs='+', type=filename, required=True)
     parser.add_argument('--rom', nargs=2, action='append', metavar=('IMAGE', 'VARIANT'), required=True)
     recovery = parser.add_mutually_exclusive_group(required=True)
@@ -132,11 +131,15 @@ def main():
     if args.usb_storage:
         require(board in ('megrez', 'starpro64') and variants == {'normal'}, 'unexpected USB recovery inputs')
     recovery_file = args.bootrom or args.bootblock or args.uart
-    require(args.fd != args.dtb and recovery_file not in roms and
-            not ({args.fd, args.dtb} & (set(roms) | {recovery_file})), 'conflicting image roles')
+    dtb_files = {filename(name) for name, _, _ in args.dtb}
+    device_trees = {entry: model for _, entry, model in args.dtb}
+    require(len(dtb_files) == len(args.dtb), 'duplicate DTB filename')
+    require(len(device_trees) == len(args.dtb), 'duplicate DTB entry')
+    require(args.fd not in dtb_files and recovery_file not in roms and
+            not ((dtb_files | {args.fd}) & (set(roms) | {recovery_file})), 'conflicting image roles')
     recovery_names = {recovery_file} if recovery_file else set()
     require(set(roms) | recovery_names <= names, 'missing ROM or recovery image')
-    require(names <= set(roms) | {recovery_file, args.fd, args.dtb}, 'image has no validation rule')
+    require(names <= set(roms) | {recovery_file, args.fd} | dtb_files, 'image has no validation rule')
     checksums = {}
     for line in (build / 'SHA256SUMS').read_text().splitlines():
         digest, name = line.split()
@@ -146,13 +149,19 @@ def main():
     images = {name: (build / name).read_bytes() for name in names}
     for name, data in images.items():
         require(hashlib.sha256(data).hexdigest() == checksums[name], name + ': checksum mismatch')
-    fd, dtb = (build / args.fd).read_bytes(), (build / args.dtb).read_bytes()
+    fd = (build / args.fd).read_bytes()
     check_fd(fd, args.fd_size)
-    require(len(dtb) >= DTB_HEADER.size, 'truncated DTB header')
-    magic, size, *_ = DTB_HEADER.unpack_from(dtb)
-    require(magic == DTB_MAGIC and size == len(dtb), 'invalid DTB header')
-    compatible = subprocess.check_output(['fdtget', '-t', 's', str(build / args.dtb), '/', 'compatible'], text=True).split()
-    require(args.compatible in compatible, 'device tree board mismatch')
+    for name, entry, board_compatible in args.dtb:
+        path = build / name
+        dtb = path.read_bytes()
+        require(len(dtb) >= DTB_HEADER.size, f'{entry}: truncated DTB header')
+        magic, size, *_ = DTB_HEADER.unpack_from(dtb)
+        require(magic == DTB_MAGIC and size == len(dtb), f'{entry}: invalid DTB header')
+        compatible = subprocess.check_output(['fdtget', '-t', 's', str(path), '/', 'compatible'], text=True).split()
+        if board == 'k3':
+            require(compatible[:1] == [board_compatible], f'{entry}: incorrect first compatible')
+        else:
+            require(board_compatible in compatible, f'{entry}: device tree board mismatch')
     enabled = options['EMULATION_ENABLE'] == 'TRUE'
     p550_roms = {}
     uart_stages = eic7700image.check_uart(images[args.uart], settings.STAGE_LAYOUTS['p550']) if args.uart else None
@@ -213,15 +222,21 @@ def main():
         with tempfile.TemporaryDirectory() as temp:
             temp = Path(temp)
             (temp / 'rom').write_bytes(rom)
-            subprocess.run([tool, str(temp / 'rom'), 'extract', '-n', args.dtb_entry, '-f', str(temp / 'dtb')], check=True)
+            for dtb_file, entry, _ in args.dtb:
+                subprocess.run([tool, str(temp / 'rom'), 'extract', '-n', entry, '-f', str(temp / 'dtb')], check=True)
+                require((temp / 'dtb').read_bytes() == (build / dtb_file).read_bytes(),
+                        f'{entry}: embedded device tree differs')
             subprocess.run([tool, str(temp / 'rom'), 'extract', '-n', 'fallback/payload', '-U', '-f', str(temp / 'payload')], check=True)
-            require((temp / 'dtb').read_bytes() == dtb, 'embedded device tree differs')
             check_payload((temp / 'payload').read_bytes(), fd, args.address)
     if args.uart:
         require(p550_roms['normal'] == p550_roms['recovery'], 'SPI and JTAG firmware differ')
-    result = {'board': board, 'compatible': args.compatible,
-              'images': {name: {'size': len(data), 'sha256': hashlib.sha256(data).hexdigest()}
-                         for name, data in sorted(images.items())}}
+    result = {'board': board}
+    if len(device_trees) == 1:
+        result['compatible'] = next(iter(device_trees.values()))
+    else:
+        result['device_trees'] = device_trees
+    result['images'] = {name: {'size': len(data), 'sha256': hashlib.sha256(data).hexdigest()}
+                        for name, data in sorted(images.items())}
     (build / 'image-checks.json').write_text(json.dumps(result, indent=2) + '\n')
     print(board + ': containers, payloads and checksums verified')
 

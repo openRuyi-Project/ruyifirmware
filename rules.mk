@@ -46,22 +46,36 @@ prepare-inputs: check-settings-abi
 	  $(PYTHON) "$(ROOT)/$(INPUT_PREPARER)" "$(SOURCES)" "$(BUILD)" $(INPUT_PREPARER_ARGS)
 	fi
 
-dtb:
-	mkdir -p "$(BUILD)"
+DTB_FILES ?= $(DTB_FILE)
+DTB_TARGETS := $(addprefix $(BUILD)/,$(DTB_FILES))
+# Single-board ports may use fixed values for both lookups.
+dtb_args = --dtb "$(1)" "$(call CBFS_DTB_NAME,$(1))" "$(call DTB_COMPATIBLE,$(1))"
+
+dtb: $(DTB_TARGETS)
+
+.PHONY: $(DTB_TARGETS)
+$(DTB_TARGETS): $(BUILD)/%.dtb: $(SOURCES)/linux/$(DTB_SOURCE)
+	mkdir -p "$(@D)"
 	gcc -E -P -nostdinc -undef -D__DTS__ -x assembler-with-cpp -I"$(SOURCES)/linux/include" \
-	  "$(SOURCES)/linux/$(DTB_SOURCE)" -o "$(BUILD)/$(DTB_FILE:.dtb=.dts)"
-	dtc -I dts -O dtb -o "$(DTB)" "$(BUILD)/$(DTB_FILE:.dtb=.dts)"
+	  "$<" -o "$(@:.dtb=.dts)"
+	dtc -I dts -O dtb -o "$@" "$(@:.dtb=.dts)"
 	for node in $(FIRMWARE_IRQ_NODES); do
-	  fdtput -t s "$(DTB)" "$$node" status okay
+	  fdtput -t s "$@" "$$node" status okay
 	done
+
+# $(1): coreboot variant, $(2): DTB filename.
+define add_dtb
+	entry="$(call CBFS_DTB_NAME,$(2))"
+	if [[ "$(CBFS_REPLACE_DTB)" == TRUE ]]; then
+	  "$(BUILD)/coreboot-$(1)/cbfstool" "$(BUILD)/$(1).rom" remove -n "$$entry"
+	fi
+	"$(BUILD)/coreboot-$(1)/cbfstool" "$(BUILD)/$(1).rom" add -n "$$entry" -t raw -f "$(BUILD)/$(2)"
+endef
 
 # $(1): coreboot variant, $(2): output image.
 define assemble_rom
 	cp "$(BUILD)/coreboot-$(1)/coreboot.rom" "$(BUILD)/$(1).rom"
-	if [[ "$(CBFS_REPLACE_DTB)" == TRUE ]]; then
-	  "$(BUILD)/coreboot-$(1)/cbfstool" "$(BUILD)/$(1).rom" remove -n "$(CBFS_DTB_NAME)"
-	fi
-	"$(BUILD)/coreboot-$(1)/cbfstool" "$(BUILD)/$(1).rom" add -n "$(CBFS_DTB_NAME)" -t raw -f "$(DTB)"
+	$(foreach file,$(DTB_FILES),$(call add_dtb,$(1),$(file));)
 	"$(BUILD)/coreboot-$(1)/cbfstool" "$(BUILD)/$(1).rom" add-flat-binary -n fallback/payload \
 	  -f "$(EDK_FD)" -l $(PAYLOAD_ADDRESS) -e $(PAYLOAD_ADDRESS) -c lzma
 	if [[ -n "$(ROM_PACKER)" ]]; then
@@ -115,8 +129,8 @@ source-info:
 
 verify: all check-settings-abi
 	$(PYTHON) "$(ROOT)/scripts/verify-images.py" "$(BUILD)" --images $(IMAGE_FILES) $(VERIFY_INPUTS) \
-	  --fd "$(FD_FILE)" --fd-size $(FD_SIZE) --dtb "$(DTB_FILE)" --dtb-entry "$(CBFS_DTB_NAME)" \
-	  --compatible "$(DTB_COMPATIBLE)" --address $(PAYLOAD_ADDRESS) \
+	  --fd "$(FD_FILE)" --fd-size $(FD_SIZE) --address $(PAYLOAD_ADDRESS) \
+	  $(foreach file,$(DTB_FILES),$(call dtb_args,$(file))) \
 	  --cbfstool "$(BUILD)/coreboot-normal/cbfstool"
 
 endif
