@@ -102,12 +102,47 @@ const RUYI_SETTINGS_RECORD Record = {{SETTINGS_RECORD_MAGIC,
             'c_record_matches_python': True}
 
 
+def check_k1(sources, cross_compile):
+    from k1 import image
+
+    edk2 = sources / 'edk2/MdePkg/Include'
+    platform = sources / 'edk2-ruyi'
+    includes = [edk2, edk2 / 'RiscV64', platform / 'RuyiPlatformPkg/Include',
+                platform / 'SpacemitPlatformPkg/Drivers/K1SettingsDxe',
+                sources / 'coreboot/src/soc/spacemit/k1/include']
+    marker = int.from_bytes(image.EMMC_SETTINGS[:8], 'little')
+    source = f'''#include <Uefi.h>
+#include <Protocol/PlatformSettings.h>
+#include "Boot0.h"
+#include <soc/boot_settings.h>
+
+#define CHECK(expr) _Static_assert((expr), #expr)
+CHECK(LAYOUT_MAGIC == {marker:#x}ULL && LAYOUT_MAGIC == K1_SETTINGS_MAGIC);
+CHECK(LAYOUT_OFFSET == {image.EMMC_SETTINGS_OFFSET:#x} && LAYOUT_OFFSET == K1_SETTINGS_OFFSET);
+CHECK(SECTOR_BYTES == 512 && LAYOUT_OFFSET % SECTOR_BYTES == 0);
+CHECK(SLOT_STRIDE == K1_SETTINGS_STRIDE && SLOT_STRIDE % SECTOR_BYTES == 0);
+CHECK(LAYOUT_OFFSET + 3 * SLOT_STRIDE == {image.BOOTBLOCK:#x});
+CHECK(SLOT_MAGIC == K1_RECORD_MAGIC);
+CHECK(RUYI_SETTINGS_MASK == K1_DEFAULTS_MASK && MODE_REPORT == K1_MODE_REPORT);
+CHECK(sizeof(K1_RECORD) == sizeof(struct settings_record));
+'''
+    for field in ('Magic', 'Generation', 'Defaults', 'Mode', 'Crc'):
+        source += (f'CHECK(OFFSET_OF(K1_RECORD, {field}) == '
+                   f'OFFSET_OF(struct settings_record, {field.lower()}));\n')
+    subprocess.run([cross_compile + 'gcc', '-x', 'c', '-std=c11', '-ffreestanding',
+                    '-fshort-wchar', '-fsyntax-only', '-Werror',
+                    *['-I' + str(p) for p in includes], '-'], input=source, text=True, check=True)
+    return {'settings_abi': 'passed', 'layout': 'K1 eMMC boot0'}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument('sources', type=Path)
     parser.add_argument('--cross-compile', required=True)
+    parser.add_argument('--k1', action='store_true', help='compare K1 eMMC settings layouts')
     args = parser.parse_args()
-    print(json.dumps(check(args.sources.resolve(), args.cross_compile), indent=2))
+    checker = check_k1 if args.k1 else check
+    print(json.dumps(checker(args.sources.resolve(), args.cross_compile), indent=2))
 
 
 if __name__ == '__main__':

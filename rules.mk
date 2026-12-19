@@ -39,7 +39,7 @@ endif
 recovery: check-settings-abi
 
 check-settings-abi:
-	$(PYTHON) "$(ROOT)/scripts/check-settings-abi.py" "$(SOURCES)" --cross-compile "$(CROSS_COMPILE)"
+	$(PYTHON) "$(ROOT)/scripts/check-settings-abi.py" "$(SOURCES)" --cross-compile "$(CROSS_COMPILE)" $(SETTINGS_ABI_ARGS)
 
 prepare-inputs: check-settings-abi
 	if [[ -n "$(INPUT_PREPARER)" ]]; then
