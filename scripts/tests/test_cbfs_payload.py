@@ -46,6 +46,15 @@ class PayloadTests(unittest.TestCase):
                 changed[offset] ^= 1
                 verify.check_payload(changed, expected, 0)
 
+    def test_compression_format(self):
+        data = b'abc' * 128
+        packed = compress(data)
+        for name, invalid in [('XZ', lzma.compress(data)), ('short', packed[:12]),
+                              ('truncated', packed[:-4]), ('trailing', packed + b'!'),
+                              ('concatenated', packed + compress(b''))]:
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                verify.decompress_segment(invalid, len(data))
+
 
 if __name__ == '__main__':
     unittest.main()

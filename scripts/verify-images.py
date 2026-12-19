@@ -60,6 +60,19 @@ def extract_payload(tool, directory, entry):
     return output.read_bytes()
 
 
+def decompress_segment(data, expected_size):
+    # cbfstool writes a single LZMA stream with the output size in its header.
+    require(len(data) >= 13 and int.from_bytes(data[5:13], 'little') == expected_size,
+            'invalid CBFS LZMA size')
+    decoder = lzma.LZMADecompressor(format=lzma.FORMAT_ALONE)
+    try:
+        result = decoder.decompress(data, max_length=expected_size + 1)
+    except lzma.LZMAError as exc:
+        raise ValueError('invalid CBFS LZMA stream') from exc
+    require(decoder.eof and not decoder.unused_data, 'incomplete or trailing CBFS LZMA data')
+    return result
+
+
 def check_payload(payload, segments, entry):
     """Compare the CBFS load records with a flat binary or ELF program headers."""
     cursor = (len(segments) + 1) * PAYLOAD_SEGMENT.size
@@ -71,7 +84,7 @@ def check_payload(payload, segments, entry):
         require(offset == cursor and offset + size <= len(payload), 'payload bounds mismatch')
         data = payload[offset:offset + size]
         if compression == CBFS_COMPRESS_LZMA:
-            data = lzma.decompress(data)
+            data = decompress_segment(data, len(contents))
         else:
             require(compression == CBFS_COMPRESS_NONE, 'unsupported payload compression')
         require(data == contents, 'payload segment differs from build input')
