@@ -94,6 +94,28 @@ def check_payload(payload, segments, entry):
     require(cursor == len(payload), 'trailing data in CBFS payload')
 
 
+def k1_sbi_segments(path, limit):
+    from elftools.elf.elffile import ELFFile
+
+    segments = []
+    with path.open('rb') as src:
+        elf = ELFFile(src)
+        require(elf.header.e_entry == 0, 'K1 OpenSBI must start at address zero')
+        for ph in elf.iter_segments(type='PT_LOAD'):
+            if not ph['p_memsz']:
+                continue
+            start = ph['p_paddr']
+            require(start + ph['p_memsz'] <= limit, 'K1 OpenSBI overlaps EDK2')
+            if ph['p_filesz']:
+                kind = b'CODE' if ph['p_flags'] & 1 else b'DATA'
+            else:
+                kind = b'BSS '
+            segments.append((kind, start, ph.data(), ph['p_memsz']))
+    require(any(tag == b'CODE' and addr == 0 for tag, addr, _, _ in segments),
+            'K1 OpenSBI has no code at its entry point')
+    return segments
+
+
 def check_k3(image, enabled):
     require(settings.inspect(image) == dict(emulation=enabled, pxe=False, http=False), 'platform defaults mismatch')
 
@@ -125,6 +147,7 @@ def main():
     parser.add_argument('--rom', nargs=2, action='append', metavar=('IMAGE', 'VARIANT'), required=True)
     recovery = parser.add_mutually_exclusive_group(required=True)
     recovery.add_argument('--bootrom', type=filename)
+    recovery.add_argument('--k1', nargs=3, type=Path, metavar=('LOADER', 'OPENSBI', 'RVA23'))
     recovery.add_argument('--bootblock', type=filename)
     recovery.add_argument('--usb-storage', action='store_true')
     recovery.add_argument('--uart', type=filename)
@@ -135,7 +158,7 @@ def main():
     build = args.build.resolve()
     options = dict(line.split('=', 1) for line in (build / 'build-options.txt').read_text().splitlines())
     board = options['BOARD']
-    require(board in set(LAYOUT_CHECKS) | set(settings.STAGE_LAYOUTS), 'unsupported firmware layout')
+    require(board in set(LAYOUT_CHECKS) | set(settings.STAGE_LAYOUTS) | {'k1'}, 'unsupported firmware layout')
     require(options['EMULATION_ENABLE'] in ('TRUE', 'FALSE'), 'invalid emulation setting')
     names = set(args.images)
     require(len(names) == len(args.images), 'duplicate image filename')
@@ -146,6 +169,17 @@ def main():
     variants = set(roms.values())
     require(len(variants) == len(roms) and variants <= {'normal', 'recovery'} and
             'normal' in variants, 'invalid or duplicate ROM variant')
+    if args.k1:
+        from k1 import image as k1image
+        require(board == 'k1' and roms == {'normal-boot0.bin': 'normal', 'recovery-sd.img': 'recovery'},
+                'unexpected K1 image roles')
+        loader, native, compat = args.k1
+        k1_payloads = {
+            'fallback/opensbi': k1_sbi_segments(native, args.address),
+            'fallback/opensbi-rva23': k1_sbi_segments(compat, args.address),
+        }
+        require(k1_payloads['fallback/opensbi'] != k1_payloads['fallback/opensbi-rva23'],
+                'K1 native and RVA23U64 payloads are identical')
     if args.bootrom:
         require(board == 'k3' and variants == {'normal'}, 'unexpected BootROM recovery inputs')
     if args.bootblock:
@@ -182,7 +216,10 @@ def main():
         magic, size, *_ = DTB_HEADER.unpack_from(dtb)
         require(magic == DTB_MAGIC and size == len(dtb), f'{entry}: invalid DTB header')
         compatible = subprocess.check_output(['fdtget', '-t', 's', str(path), '/', 'compatible'], text=True).split()
-        if board == 'k3':
+        if board == 'k1':
+            require(entry == name and 'spacemit,k1' in compatible,
+                    f'{entry}: invalid K1 device tree name or SoC')
+        if board in ('k1', 'k3'):
             require(compatible[:1] == [board_compatible], f'{entry}: incorrect first compatible')
         else:
             require(board_compatible in compatible, f'{entry}: device tree board mismatch')
@@ -191,7 +228,11 @@ def main():
     uart_stages = eic7700image.check_uart(images[args.uart], settings.STAGE_LAYOUTS['p550']) if args.uart else None
     for name, variant in roms.items():
         rom = images[name]
-        if board in settings.STAGE_LAYOUTS:
+        if args.k1:
+            media = 'emmc' if variant == 'normal' else 'sd'
+            k1image.verify(media, rom, (build / 'normal.rom').read_bytes(),
+                           loader.read_bytes())
+        elif board in settings.STAGE_LAYOUTS:
             layout = settings.STAGE_LAYOUTS[board]
             if variant == 'normal':
                 require(len(rom) == layout.image_bytes, 'invalid EIC7700 SPI size')
@@ -253,6 +294,9 @@ def main():
 
             check_payload(extract_payload(tool, temp, 'fallback/payload'),
                           [(b'CODE', args.address, fd, len(fd))], args.address)
+            if args.k1:
+                for entry, segments in k1_payloads.items():
+                    check_payload(extract_payload(tool, temp, entry), segments, 0)
     if args.uart:
         require(p550_roms['normal'] == p550_roms['recovery'], 'SPI and JTAG firmware differ')
     result = {'board': board}
