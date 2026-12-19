@@ -53,21 +53,32 @@ def check_fd(fd, size):
     require(header <= jump_target(fd) < size, 'entry jump leaves the FV')
 
 
-def check_payload(payload, fd, address):
-    header_size = 2 * PAYLOAD_SEGMENT.size  # CODE followed by ENTR
-    require(len(payload) >= header_size, 'truncated CBFS payload')
-    kind, compression, offset, load, size, memory = PAYLOAD_SEGMENT.unpack_from(payload)
-    entry_kind, entry_compression, entry_offset, entry, entry_size, entry_memory = PAYLOAD_SEGMENT.unpack_from(payload, PAYLOAD_SEGMENT.size)
-    require(kind == b'CODE' and entry_kind == b'ENTR', 'unexpected payload segments')
-    require(load == entry == address and memory == len(fd), 'payload address or memory size mismatch')
-    require((entry_compression, entry_offset, entry_size, entry_memory) == (0, 0, 0, 0), 'invalid entry segment')
-    require(offset == header_size and offset + size == len(payload), 'payload bounds mismatch')
-    data = payload[offset:]
-    if compression == CBFS_COMPRESS_LZMA:
-        data = lzma.decompress(data)
-    else:
-        require(compression == CBFS_COMPRESS_NONE, 'unsupported payload compression')
-    require(data == fd, 'embedded EDK2 differs from the build')
+def extract_payload(tool, directory, entry):
+    output = directory / 'payload'
+    subprocess.run([tool, directory / 'rom', 'extract', '-n', entry,
+                    '-U', '-f', output], check=True)
+    return output.read_bytes()
+
+
+def check_payload(payload, segments, entry):
+    """Compare the CBFS load records with a flat binary or ELF program headers."""
+    cursor = (len(segments) + 1) * PAYLOAD_SEGMENT.size
+    require(len(payload) >= cursor, 'truncated CBFS payload')
+    for index, (kind, address, contents, memory) in enumerate(segments):
+        fields = PAYLOAD_SEGMENT.unpack_from(payload, index * PAYLOAD_SEGMENT.size)
+        tag, compression, offset, load, size, memsz = fields
+        require((tag, load, memsz) == (kind, address, memory), 'payload segment layout mismatch')
+        require(offset == cursor and offset + size <= len(payload), 'payload bounds mismatch')
+        data = payload[offset:offset + size]
+        if compression == CBFS_COMPRESS_LZMA:
+            data = lzma.decompress(data)
+        else:
+            require(compression == CBFS_COMPRESS_NONE, 'unsupported payload compression')
+        require(data == contents, 'payload segment differs from build input')
+        cursor += size
+    end = PAYLOAD_SEGMENT.unpack_from(payload, len(segments) * PAYLOAD_SEGMENT.size)
+    require(end == (b'ENTR', 0, 0, entry, 0, 0), 'invalid entry segment')
+    require(cursor == len(payload), 'trailing data in CBFS payload')
 
 
 def check_k3(image, enabled):
@@ -226,8 +237,9 @@ def main():
                 subprocess.run([tool, str(temp / 'rom'), 'extract', '-n', entry, '-f', str(temp / 'dtb')], check=True)
                 require((temp / 'dtb').read_bytes() == (build / dtb_file).read_bytes(),
                         f'{entry}: embedded device tree differs')
-            subprocess.run([tool, str(temp / 'rom'), 'extract', '-n', 'fallback/payload', '-U', '-f', str(temp / 'payload')], check=True)
-            check_payload((temp / 'payload').read_bytes(), fd, args.address)
+
+            check_payload(extract_payload(tool, temp, 'fallback/payload'),
+                          [(b'CODE', args.address, fd, len(fd))], args.address)
     if args.uart:
         require(p550_roms['normal'] == p550_roms['recovery'], 'SPI and JTAG firmware differ')
     result = {'board': board}
