@@ -1,0 +1,101 @@
+SpacemiT K1 installation for the Banana Pi BPI-F3
+
+Use these images only on boards that accept development signing keys.
+Choose RELEASE for normal operation or DEBUG for serial diagnostics.
+Extract the archive and check the files in the package directory.
+
+  sha256sum -c SHA256SUMS
+
+Stop if any check fails. The two 4 MiB images use different boot headers.
+
+  recovery-sd.img     Start of the entire microSD card
+  normal-boot0.bin    eMMC boot0 hardware partition
+
+The K1 checks the SD card first. Keep a working recovery card available
+when installing to eMMC. The recovery image starts UEFI and contains
+no operating system. To boot Linux from the recovery environment,
+prepare an EFI system partition with \EFI\BOOT\BOOTRISCV64.EFI in the
+eMMC user area or on a USB or NVMe drive. Connect the drive before
+power-on.
+
+SD recovery
+
+Writing recovery-sd.img replaces the partition table and boot area.
+Use a spare SDHC or SDXC card. On a Linux host, identify the card and
+unmount its partitions.
+Set CARD to the whole card device. Check the device name and capacity.
+
+  lsblk -o NAME,SIZE,MODEL,TRAN,MOUNTPOINTS
+  CARD=/dev/sdX
+  (
+    set -eu
+    test -b "$CARD"
+    test "$(lsblk -dnro TYPE "$CARD")" = disk
+    test "$(stat -c %s recovery-sd.img)" = 4194304
+    sha256sum -c SHA256SUMS
+    sudo dd if=recovery-sd.img of="$CARD" bs=1M conv=fsync
+    expected=$(sha256sum < recovery-sd.img)
+    actual=$(sudo dd if="$CARD" bs=1M count=4 iflag=direct status=none | sha256sum)
+    if [ "$actual" != "$expected" ]; then
+      echo "Readback verification failed" >&2
+      exit 1
+    fi
+    echo "Readback verified"
+  )
+
+Stop on any error. Insert the card into the powered-off BPI-F3 and
+power it on. Look for "K1 SRAM: SD" on the 115200 8N1 serial console.
+This step leaves eMMC unchanged.
+
+eMMC installation
+
+Start Linux on the BPI-F3 and open a root shell in the verified package
+directory. Identify the eMMC by its type and capacity. The example
+assumes mmcblk0 is the eMMC. Adjust MMC if necessary.
+
+  lsblk -o NAME,SIZE,TYPE,MOUNTPOINTS
+  MMC=mmcblk0
+  cat "/sys/block/$MMC/device/type"
+  blockdev --getsize64 "/dev/${MMC}boot0"
+
+Continue only if the type is MMC and boot0 is at least 4194304 bytes.
+Writing boot0 replaces the firmware and resets Platform Settings.
+Keep power connected.
+The following commands leave the eMMC user area and boot1 unchanged.
+
+  (
+    set -eu
+    boot="/dev/${MMC}boot0"
+    ro="/sys/block/${MMC}boot0/force_ro"
+    test "$(cat "/sys/block/$MMC/device/type")" = MMC
+    test "$(blockdev --getsize64 "$boot")" -ge 4194304
+    test "$(stat -c %s normal-boot0.bin)" = 4194304
+    sha256sum -c SHA256SUMS
+    trap 'echo 1 > "$ro"' EXIT
+    echo 0 > "$ro"
+    dd if=normal-boot0.bin of="$boot" bs=1M conv=fsync,notrunc
+    expected=$(sha256sum < normal-boot0.bin)
+    actual=$(dd if="$boot" bs=1M count=4 iflag=direct status=none | sha256sum)
+    if [ "$actual" != "$expected" ]; then
+      echo "Readback verification failed" >&2
+      exit 1
+    fi
+    echo "Readback verified"
+  )
+
+If the write or comparison fails, keep the recovery card and correct
+the error before retrying. After a successful comparison, shut down,
+remove the recovery card and power on. Look for "K1 SRAM: eMMC boot0".
+
+UEFI boot
+
+Place the OS loader at \EFI\BOOT\BOOTRISCV64.EFI on a FAT system
+partition in the eMMC user area or on an SD, USB or NVMe drive. To
+start firmware from eMMC boot0, use an SD card without a K1 boot
+image or leave the slot empty.
+
+Press F12 to select a disk. UEFI boot variables last for one boot.
+To enable PXE or HTTP Boot, start the firmware from eMMC boot0. Press
+F2, open Platform Settings and enable the required option. Press F10
+to save. Restart and press F12 to select a network boot entry.
+Platform Settings are read-only during SD recovery.
