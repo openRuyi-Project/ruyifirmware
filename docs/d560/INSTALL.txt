@@ -1,58 +1,87 @@
-ESWIN D560 installation
+ESWIN D560 Firmware Installation Guide
+======================================
 
-Extract the D560 package and run sha256sum -c SHA256SUMS in that directory.
-The two bootchain files start the recovery firmware. Use firmware.bin to
-update both SPI flashes together.
+Extract the D560 release archive and verify all checksums in that
+directory:
 
-First automatic D2D calibration
+  sha256sum -c SHA256SUMS
 
-After the first successful flash, the board automatically calibrates
-the link between the two dies on startup if it has no saved calibration.
-Calibration can also start on the first USB recovery boot.
+The archive contains three images:
 
-With the board powered off, unplug the D0 FAN and leave the heatsink
-fitted. A running fan can keep the CPU below the required 85 °C and
-cause calibration to fail. Allow about 20 minutes for the first run.
+  bootchain-die0.bin    USB recovery loader for die 0
+  bootchain-die1.bin    USB recovery loader for die 1
+  firmware.bin          Combined firmware image for both SPI flashes
 
-Stay with the board and monitor the temperature on the serial console
-throughout calibration. The chip can overheat and suffer permanent damage
-with the fan disconnected. When both dies report D2D link success,
-reconnect the D0 fan immediately and check that it spins. Power off if
-the temperature rises uncontrollably or you lose temperature monitoring.
-Once calibration is saved, leave the fan connected on subsequent boots
-and updates.
 
-Start USB recovery
+WARNING: First-time automatic D2D calibration
+---------------------------------------------
 
-1. Power off and fit J13. Connect the lower USB download port (die 0) to
-   the host and power on. Identify its ESWIN-2030 volume. Connect the
-   upper port (die 1) and identify the second volume. Both have the same
-   label.
-2. Copy bootchain-die0.bin to the lower port's volume as boot.bin and
+After the first flash without saved die-to-die (D2D) calibration data, the
+board calibrates the link between the two dies automatically at startup.
+Calibration can also start during the first USB recovery boot. Allow about
+20 minutes for this first run, which requires the CPU to reach 85 degrees
+C:
+
+1. With the board powered off, leave the heatsink fitted and unplug the D0
+   FAN header. A running fan can hold the CPU below 85 degrees C and cause
+   calibration to fail.
+2. Stay with the board and monitor temperatures continuously on the serial
+   consoles. Without airflow, the chip can overheat and suffer permanent
+   damage. Cut power immediately if temperatures rise uncontrollably or if
+   temperature monitoring stops.
+3. As soon as both dies report D2D link success, reconnect the D0 fan
+   immediately and verify that it spins.
+
+Once calibration is saved to flash, keep the D0 fan connected on all
+subsequent boots and updates.
+
+
+1. Start USB recovery
+---------------------
+
+1. Power off the board and fit jumper J13. Connect the lower USB download
+   port (die 0) to the host computer first, power on, and identify its
+   ESWIN-2030 volume. Then connect the upper USB download port (die 1) and
+   identify the second ESWIN-2030 volume (both volumes use the same label).
+2. Copy bootchain-die0.bin to the lower port's volume as boot.bin, and copy
    bootchain-die1.bin to the upper port's volume as boot.bin. Start both
-   copies together. Each volume disconnects when its die starts.
-3. Watch both serial consoles. After calibration and fan reconnection,
-   wait for the Setup prompt on the die 0 console.
+   file copies together. Each volume disconnects as its die boots.
+3. Watch both serial consoles. If automatic D2D calibration runs, follow
+   the fan safety steps above, then wait for the Firmware Setup prompt on
+   the die 0 console.
 
-Install to SPI
 
-In Setup, open Firmware Update and select firmware.bin from a FAT volume
-with the matching SHA256SUMS. To install from the host instead, enter
-USB Fastboot and check the board name.
+2. Install firmware to SPI
+--------------------------
 
-  fastboot getvar product
+Both methods below preserve saved D2D calibration on both dies and UEFI
+variables on die 0.
 
-If the product is ESWIN EIC7702 D560, install the image.
+Option A: From Setup
+  Copy firmware.bin and its matching SHA256SUMS file into one directory on
+  a FAT-formatted USB drive. Open Firmware Update in Setup and select
+  firmware.bin.
 
-  fastboot flash firmware firmware.bin
+Option B: Over USB Fastboot
+  Enter USB Fastboot from UEFI and check the target board name on the host
+  computer:
 
-Wait for the update to finish. Both methods preserve calibration on both
-dies and UEFI variables on die 0. Power off, remove J13 and the USB
-download cables, then power on to boot from SPI. If the update was
-interrupted, start USB recovery again and reinstall firmware.bin.
+    fastboot getvar product
 
-Physical SPI targets
+  Confirm that the product is "ESWIN EIC7702 D560", then flash the image:
 
-Fastboot exposes the die 0 flash as spi0 and the die 1 flash as spi1.
-Raw writes replace the selected chip and can erase its calibration or
-UEFI variables. Use the firmware target for normal updates.
+    fastboot flash firmware firmware.bin
+
+Wait for the update and verification to finish. Power off the board, remove
+jumper J13 and both USB download cables, and power on to boot from SPI. If
+an update is interrupted, start USB recovery again and reinstall
+firmware.bin.
+
+
+Raw physical SPI targets
+------------------------
+
+Fastboot also exposes die 0 flash as spi0 and die 1 flash as spi1. Do not
+flash spi0 or spi1 for routine updates. Raw writes replace the entire
+selected chip and can erase its D2D calibration or UEFI variables. Always
+use the firmware target for normal updates.
