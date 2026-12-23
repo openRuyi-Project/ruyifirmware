@@ -29,14 +29,31 @@ class ImageTests(unittest.TestCase):
         cls.sram = image.PLACEHOLDER
         cls.emmc = image.pack('emmc', cls.rom, cls.sram)
         cls.sd = image.pack('sd', cls.rom, cls.sram)
+        cls.spi = image.pack('spi', cls.rom, cls.sram)
 
     def test_release_images(self):
         self.assertEqual(self.emmc[0x5d000:0x60000], b'K1CFG001' + bytes(0x3000 - 8))
         self.assertEqual(self.sd[0x5d000:0x60000], bytes(0x3000))
-        for media, data in (('emmc', self.emmc), ('sd', self.sd)):
+        for media, data in (('emmc', self.emmc), ('sd', self.sd), ('spi', self.spi)):
             with self.subTest(media=media):
                 image.verify(media, data)
                 image.verify(media, data, self.rom, self.sram)
+
+    def test_spi_bootinfo(self):
+        fields = image.INFO.unpack_from(self.spi)
+        self.assertEqual(fields, (0xb00714f0, 0x10001, b'NORF', 256, 0x10000,
+                                  0x100000, 0x20000, 0, 0x36000))
+        self.assertEqual(image.INFO_CRC.unpack_from(self.spi, image.INFO.size)[0],
+                         zlib.crc32(self.spi[:image.INFO.size]))
+        self.assertEqual(self.spi[0x5d000:0x60000], bytes(0x3000))
+        self.assertEqual(self.spi[image.BOOTBLOCK:], self.sd[image.BOOTBLOCK:])
+        self.assertEqual(self.spi[image.BOOTBLOCK:], self.emmc[image.BOOTBLOCK:])
+        for media in ('sd', 'emmc'):
+            with self.assertRaises(ValueError):
+                image.verify(media, self.spi)
+        mixed = self.spi[:0x20000] + self.sd[0x20000:]
+        with self.assertRaises(ValueError):
+            image.verify('spi', mixed)
 
     def test_marker_and_padding_required(self):
         for offset in (0x5cfff, 0x5d000, 0x5d007, 0x5d008, 0x5dfff,

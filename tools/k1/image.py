@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""Build or check a K1 SD or eMMC boot0 image for non-secure boot only."""
+"""Build or check a K1 SD, eMMC boot0 or SPI NOR image for non-secure boot only."""
 import argparse
 import hashlib
 from pathlib import Path
@@ -29,8 +29,12 @@ LAYOUT = {
 }
 
 # BootROM fields follow board/spacemit/k1-x/configs/bootinfo_{sd,emmc}.json
-# and fsbl.json in SpacemiT U-Boot. Both media have a single FSBL.
-MEDIA = {'sd': (b'SDC', 0x20000, 0), 'emmc': (b'eMMC', 0x200, 1)}
+# and fsbl.json in SpacemiT U-Boot. All media use a single FSBL.
+MEDIA = {
+    'sd': (b'SDC', 0x20000, 0),
+    'emmc': (b'eMMC', 0x200, 1),
+    'spi': (b'NORF', 0x20000, 2),
+}
 INFO = struct.Struct('<II4s4xIII4xIII20x')
 INFO_CRC = struct.Struct('<I12x')
 FSBL_LIMIT = 0x36000
@@ -70,7 +74,8 @@ def check_layout(rom):
 
 def bootinfo(media):
     flash_type, start, _ = MEDIA[media]
-    body = INFO.pack(0xb00714f0, 0x10001, flash_type, 512, 0x10000, 0x10000000,
+    page, total = (256, 0x100000) if media == 'spi' else (512, 0x10000000)
+    body = INFO.pack(0xb00714f0, 0x10001, flash_type, page, 0x10000, total,
                      start, 0, FSBL_LIMIT)
     return body + INFO_CRC.pack(zlib.crc32(body))
 

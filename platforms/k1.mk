@@ -7,8 +7,9 @@ COREBOOT_CONFIG := config.spacemit_k1
 COREBOOT_CROSS_COMPILE ?= $(CROSS_COMPILE)
 SBI_ADDRESS := 0x0
 PAYLOAD_ADDRESS := 0x00200000
-K1_DTBS := k1-bananapi-f3
+K1_DTBS := k1-bananapi-f3 k1-orangepi-rv2
 K1_COMPATIBLE_k1-bananapi-f3 := bananapi,bpi-f3
+K1_COMPATIBLE_k1-orangepi-rv2 := xunlong,orangepi-rv2
 DTB_SOURCE := arch/riscv/boot/dts/spacemit/%.dts
 DTB_FILES := $(addsuffix .dtb,$(K1_DTBS))
 DTB_COMPATIBLE = $(K1_COMPATIBLE_$(basename $(1)))
@@ -44,6 +45,8 @@ normal: k1-loader opensbi-rva23 edk2-normal dtb coreboot-normal
 	  -n fallback/opensbi-rva23 -c lzma -f "$(K1_RVA23_FIRMWARE)"
 	$(PYTHON) "$(K1_IMAGE)" pack --media emmc --rom "$(BUILD)/normal.rom" \
 	  --sram "$(K1_LOADER)" --output "$(BUILD)/normal-boot0.bin"
+	"$(PYTHON)" "$(K1_IMAGE)" pack --media spi --rom "$(BUILD)/normal.rom" \
+	  --sram "$(K1_LOADER)" --output "$(BUILD)/normal-spi.bin"
 
 recovery: normal
 	$(PYTHON) "$(K1_IMAGE)" pack --media sd --rom "$(BUILD)/normal.rom" \

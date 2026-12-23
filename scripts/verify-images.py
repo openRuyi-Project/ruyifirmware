@@ -167,12 +167,13 @@ def main():
     for name in roms:
         filename(name)
     variants = set(roms.values())
-    require(len(variants) == len(roms) and variants <= {'normal', 'recovery'} and
-            'normal' in variants, 'invalid or duplicate ROM variant')
+    if not args.k1:
+        require(len(variants) == len(roms) and variants <= {'normal', 'recovery'} and
+                'normal' in variants, 'invalid or duplicate ROM variant')
     if args.k1:
         from k1 import image as k1image
-        require(board == 'k1' and roms == {'normal-boot0.bin': 'normal', 'recovery-sd.img': 'recovery'},
-                'unexpected K1 image roles')
+        require(board == 'k1' and roms == {'normal-boot0.bin': 'emmc', 'normal-spi.bin': 'spi',
+                                           'recovery-sd.img': 'sd'}, 'unexpected K1 image roles')
         loader, native, compat = args.k1
         k1_payloads = {
             'fallback/opensbi': k1_sbi_segments(native, args.address),
@@ -229,8 +230,7 @@ def main():
     for name, variant in roms.items():
         rom = images[name]
         if args.k1:
-            media = 'emmc' if variant == 'normal' else 'sd'
-            k1image.verify(media, rom, (build / 'normal.rom').read_bytes(),
+            k1image.verify(variant, rom, (build / 'normal.rom').read_bytes(),
                            loader.read_bytes())
         elif board in settings.STAGE_LAYOUTS:
             layout = settings.STAGE_LAYOUTS[board]
