@@ -1,49 +1,54 @@
-Milk-V Megrez installation
+Milk-V Megrez Firmware Installation Guide
+=========================================
 
-Flash SPI from USB Recovery
----------------------------
+First installation or recovery over USB
+---------------------------------------
 
-1. Extract the Megrez package. Open a terminal in that directory and run:
+1. Extract the Megrez release archive and verify its checksums:
 
      sha256sum -c SHA256SUMS
 
-2. Power off the board and set the Recovery/Normal switch to Recovery.
-   Connect the debug USB-C port to the host with a data cable and power
-   on. Open the serial console at 115200 baud, 8N1, without flow control.
+2. Power off the board, set the Recovery/Normal switch to Recovery, connect
+   the debug USB-C port to your host computer with a data cable, and power
+   on. Open a serial terminal on the debug port at 115200 baud, 8N1, no
+   flow control.
 
-3. When the host shows a disk named ESWIN-2030, copy normal-spi.bin into
-   its root directory as a file. USB Recovery trains memory with ECC
-   disabled. The next SPI boot uses the saved ECC setting. UEFI starts
-   in RAM and initializes the SPI variable store if its header is invalid.
+3. When the host computer detects the ESWIN-2030 USB volume (mount it if
+   your OS does not auto-mount removable drives), copy normal-spi.bin into
+   its root directory. USB Recovery trains DRAM with ECC disabled, and the
+   next SPI boot uses your saved ECC setting. UEFI starts in RAM and
+   initializes the SPI variable store if its header is invalid.
 
-4. Press F9 at the UEFI boot prompt. Wait for "USB Fastboot ready" on
-   the serial console. Use the same USB-C cable. On the host, run:
-
-   If several Fastboot devices are connected, use fastboot devices and
-   add -s SERIAL to both commands to select the Megrez.
+4. Press F9 at the UEFI boot prompt and wait for "USB Fastboot ready" on
+   the serial console. Using the same debug USB-C cable, check the product
+   name on the host computer (add -s SERIAL to both commands if several
+   Fastboot devices are connected):
 
      fastboot getvar product
 
-   Check that the product is Milk-V Megrez, then run:
+   Confirm that the product is "Milk-V Megrez", then flash SPI:
 
      fastboot flash firmware normal-spi.bin
 
-5. Wait for "SPI firmware verified" and OKAY. Power off, set the switch
-   to Normal and power on. Check that F2 opens Setup on the serial
-   console. In Normal mode, USB0 serves the Type-A hub. The debug USB-C
-   port still provides the serial console.
+5. Wait for "SPI firmware verified" and OKAY. Power off the board, set the
+   switch back to Normal, and power on. Confirm that F2 opens Firmware
+   Setup on the serial console. In Normal mode, USB0 serves the Type-A hub,
+   while the debug USB-C port continues to provide the serial console.
 
-Update from UEFI Setup
-----------------------
 
-Put normal-spi.bin and SHA256SUMS together on a FAT SD card or USB
-drive. Press F2, open Firmware Update, select normal-spi.bin and press Y.
-Wait for "Firmware written and verified." Then restart in Normal mode.
+Updating from Setup
+-------------------
+
+Copy normal-spi.bin and its matching SHA256SUMS file into one directory on
+a FAT-formatted microSD card or USB drive. Press F2 at boot, open Firmware
+Update, select normal-spi.bin, and press Y. Wait for "Firmware written and
+verified." before rebooting in Normal mode.
+
 
 Raw SPI replacement
 -------------------
 
-Use fastboot flash spi0 IMAGE only for a deliberate raw replacement. It
-replaces the entire chip, including UEFI variables, platform settings and
-any factory data. Bytes beyond the supplied file are erased. The older
-name spi selects the same chip. Use firmware for a preserving update.
+Use fastboot flash spi0 IMAGE (or the older alias spi) only for a
+deliberate full-chip replacement. Unlike firmware, raw spi0 overwrites the
+entire chip (including UEFI variables, Platform Settings, and factory data)
+and erases all flash blocks beyond the image file.
