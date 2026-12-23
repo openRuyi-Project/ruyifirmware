@@ -21,8 +21,9 @@ See [Installation](INSTALL.txt) for media selection and write instructions.
 ## Boot
 
 Use a serial terminal at 115200 baud, 8N1, with no flow control. Set the
-terminal to 80 columns and 25 rows. Press F2 for Setup or F12 for the
-boot menu. Select **Firmware Setup** to open Setup from the boot menu.
+terminal to 80 columns and 25 rows. Press F2 for Setup, F9 for
+**USB Fastboot** or F12 for the boot menu. Select **Firmware Setup**
+to open Setup from the boot menu.
 
 For automatic boot, place the RISC-V EFI loader at
 `\EFI\BOOT\BOOTRISCV64.EFI` on a FAT system partition. Use the eMMC
@@ -48,6 +49,29 @@ UEFI uses temporary variables and cannot save Platform Settings.
 
 On the BPI-F3 and during SD recovery, UEFI variables are available
 only during boot. The virtual clock starts at the firmware build time.
+
+## USB Fastboot
+
+Press F9 during the UEFI countdown or select **USB Fastboot** from the
+F12 menu. Use the same connector as the BootROM download mode. Follow
+the [installation guide](INSTALL.txt) for cabling and update commands.
+
+| Target | Storage |
+| --- | --- |
+| `firmware` | Validated update of BPI-F3 eMMC boot0 or RV2 SPI firmware |
+| `mmc0` | eMMC user area |
+| `mmc0boot0`, `mmc0boot1` | eMMC hardware boot partitions |
+| `mmc1` | SD card |
+| `nvme0n1` | Namespace 1 on the first NVMe controller |
+| `spi0` or `spi` | Entire 16 MiB RV2 SPI NOR |
+
+Fastboot lists detected targets and their capacities on the console.
+USB mass storage remains available for UEFI boot and is excluded from
+Fastboot. The `firmware` target preserves Platform Settings on the
+BPI-F3 when the Ruyi boot0 layout marker is intact. On the RV2 it
+preserves Platform Settings and UEFI variables. A raw `spi0` or `spi`
+write replaces the whole chip and erases any space after the image.
+A raw `mmc0boot0` write can overwrite the BPI-F3 settings.
 
 ## Platform Settings
 

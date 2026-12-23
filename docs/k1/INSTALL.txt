@@ -19,6 +19,64 @@ prepare an EFI system partition with \EFI\BOOT\BOOTRISCV64.EFI in the
 eMMC user area or on a USB or NVMe drive. Connect the drive before
 power-on.
 
+USB Fastboot
+
+Use the board's BootROM download connector. Connect the data cable
+before starting the board.
+
+  Banana Pi BPI-F3    Use the USB Type-C port that also supplies power.
+                      Use a data cable and a host that can power the board.
+  Orange Pi RV2       Power the board separately. Use the USB 2.0 Type-A
+                      download port and a Type-A to Type-A data cable
+                      with VBUS isolated.
+
+For a first installation, prepare the card described in SD recovery
+below and boot from it. For updates, boot from the installed firmware
+if it supports F9. Otherwise, use the recovery card.
+
+Press F9 during the UEFI countdown. You can also press F12 and select
+USB Fastboot. Wait for "USB Fastboot ready" on the serial console.
+On the host, run these commands in the extracted package.
+
+  sha256sum -c SHA256SUMS
+  fastboot devices
+
+If multiple devices appear, use fastboot -s SERIAL for every subsequent
+command. If a serial number is missing or duplicated, disconnect the
+other Fastboot devices. Check the product before writing.
+
+  fastboot getvar product
+
+Stop if the product does not match the physical board. Run only the
+command for your board.
+
+  Banana Pi BPI-F3    fastboot flash firmware normal-boot0.bin
+  Orange Pi RV2       fastboot flash firmware normal-spi.bin
+
+The firmware target validates the image before writing and verifies
+the result by readback. On the BPI-F3 it updates eMMC boot0. It keeps
+Platform Settings if it finds the Ruyi layout marker. If the marker is
+missing or damaged, the update installs empty settings slots.
+
+On the RV2, firmware updates only the first 4 MiB of SPI NOR. This
+preserves Platform Settings and UEFI variables.
+
+Raw writes to mmc0boot0 and spi0 also verify the data by readback.
+They skip board image validation and can overwrite settings. Writing
+a 4 MiB image to spi0 erases the remaining 12 MiB, including Platform
+Settings and UEFI variables.
+
+Keep power and the cable connected until verification completes.
+If the update fails, correct the error and retry. If the controller
+stops responding, boot from a verified SD recovery card and repeat
+the update. Do not boot from the updated device until verification
+succeeds.
+
+After verification, follow the row for the medium that started Fastboot.
+
+  SD recovery         Power off, remove the recovery card and power on.
+  eMMC boot0 or SPI   Run fastboot reboot.
+
 SD recovery
 
 Writing recovery-sd.img replaces the partition table and boot area.
