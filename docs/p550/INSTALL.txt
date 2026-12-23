@@ -8,14 +8,14 @@ all file checksums before flashing:
 
 Choose the procedure matching your board's current state:
 
-  Working Ruyi UEFI (0x80000000 MCPU layout)   Follow Section 1 below.
+  RuyiFirmware boots (0x80000000 MCPU layout)  Follow Section 1 below.
   First install, unbootable SPI, or older      Follow Section 2 below
   0x90000000 coreboot layout                   (older UEFI updaters reject
                                                the 0x80000000 MCPU address).
 
 
-1. Update from a working Ruyi UEFI
-----------------------------------
+1. Update a working RuyiFirmware installation
+---------------------------------------------
 
 Both methods below preserve UEFI variables, valid Platform Settings, and
 DDR ECC. On the first update to the current settings format, the updater
