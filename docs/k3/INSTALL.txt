@@ -1,118 +1,132 @@
-Ruyi Firmware flashing (SpacemiT K3 Pico ITX and CoM260 IFX)
+SpacemiT K3 Firmware Installation Guide (Pico-ITX and CoM260 IFX)
+=================================================================
 
-The serial console uses EDK2 TTYTERM at 115200 baud, 8 data bits, no parity,
-1 stop bit and no flow control. Use a terminal with xterm-compatible keys.
+Connect to the serial console at 115200 baud, 8N1, no flow control using a
+terminal with xterm-compatible keys (EDK2 TTYTERM). Use the serial console
+for recovery if the display stays blank.
 
-DEBUG and RELEASE both include UEFI driver emulation, initially enabled.
-In UEFI Setup, open Platform Settings to change UEFI driver emulation.
-Save the setting and restart to apply it.
-The setting persists in SPI even when saved from RAM recovery.
-Use the serial console for recovery if the display is blank.
+Both RELEASE and DEBUG images include UEFI driver emulation (enabled by
+default). Open Platform Settings in Firmware Setup to change driver
+emulation, then save and reboot. Changes saved in Setup persist in SPI
+flash even when booted from USB RAM recovery. Listed early GCN, Polaris,
+and Vega M GPUs use the bundled AMD ARM64 GOP 1.68 (experimental, with no
+fallback to the card's x64 Option ROM on failure), while other GPUs use
+their onboard x64 GOP.
 
-The platform selects AMD ARM64 GOP 1.68 for listed early GCN, Polaris
-and Vega M display devices, and onboard x64 GOPs for other devices.
-GCN replacement is experimental.
-A failed replacement does not fall back to the onboard x64 GOP.
+Ruyi Firmware does not support the SpacemiT vendor Linux kernel. Mainline
+Linux works on a best-effort basis. For K3 Pico-ITX and K3 DEB1 EC updates,
+see EC.txt.
 
-SpacemiT vendor Linux is not supported.
-Linux mainline support is provided on a best-effort basis.
 
-Select the initial emulation setting before flashing
+Updating an existing Ruyi Firmware installation
+-----------------------------------------------
 
-Verify the original package first. To disable emulation in a copy:
+When the installed SPI layout already matches the new image, update through
+Setup or the Fastboot firmware target. Both methods preserve UEFI
+variables, valid Platform Settings, and your selected CPU mode. The next
+normal boot runs fresh DDR training.
+
+Option A: From Setup
+  Copy normal-spi.bin and its matching SHA256SUMS file into the same
+  directory on a FAT-formatted USB or NVMe drive. Press F2 at boot, open
+  Firmware Update, and select normal-spi.bin.
+
+Option B: Over USB Fastboot
+  Press F9 at boot to enter USB Fastboot, connect the download USB-C port
+  to your host computer, and run from the extracted package directory:
+
+    sha256sum -c SHA256SUMS
+    fastboot flash firmware normal-spi.bin
+
+  If Fastboot reports Unsupported, check both your board model and the
+  installed SPI layout before proceeding. Stop if the package does not
+  match your hardware, or use the full spi0 procedure below to migrate an
+  older K3 flash layout.
+
+  Once flashing and readback verification succeed, reboot the board:
+
+    fastboot reboot
+
+
+First installation or migrating from another firmware
+-----------------------------------------------------
+
+For a first-time installation, or when migrating from another firmware or
+an older SPI layout, boot into USB RAM recovery and program spi0. Always
+use normal-spi.bin and recovery-bootrom.bin from the same build.
+
+1. Enter BootROM USB download mode:
+   Connect the board's download USB-C port to your Linux host. Use the
+   board's BootROM download control during reset.
+
+   On a CoM260 IFX running Bianbu, the factory bootloader may also support
+   entering BootROM download mode in software before you replace factory
+   firmware. To try software entry, run as root on the board:
+
+     systemctl reboot --reboot-argument=fastboot
+
+2. Load both recovery stages into RAM:
+   In the extracted package directory on the Linux host, verify checksums
+   and load the first stage:
+
+     sha256sum -c SHA256SUMS
+     fastboot devices
+     fastboot stage recovery-bootrom.bin
+     fastboot continue
+
+   Wait for the first stage to report that USB Fastboot is ready, then load
+   the full image into RAM:
+
+     fastboot stage normal-spi.bin
+     fastboot continue
+
+3. Check board identity in RAM Recovery:
+   Wait for RAM Recovery - USB Fastboot, then query the product name and
+   SPI flash capacity:
+
+     fastboot getvar product
+     fastboot getvar partition-size:spi0
+
+   Confirm partition-size:spi0 is 0x800000 (8 MiB) and the product string
+   matches your board. Stop if either value differs:
+
+     Pico-ITX      SpacemiT K3 Pico ITX
+     CoM260 IFX    SpacemiT K3 CoM260 IFX
+
+   (CoM260 IFX uses an independent fan controller and has no Fastboot ec
+   target.)
+
+4. Program the full SPI NOR flash:
+   Flashing spi0 overwrites the entire 8 MiB flash chip, including UEFI
+   boot entries, variables, and Platform Settings. Keep power connected
+   throughout the write:
+
+     fastboot flash spi0 normal-spi.bin
+
+   The first OKAY confirms the transfer to RAM, and the final OKAY confirms
+   SPI writing and readback verification. If an error occurs, stay in RAM
+   Recovery, fix the issue, and retry. Reboot only after the final
+   verification succeeds:
+
+     fastboot reboot
+
+
+Optional: Pre-configure driver emulation before flashing
+--------------------------------------------------------
+
+To create a copy of normal-spi.bin with driver emulation disabled by
+default before flashing, run settings.py from the same package:
 
   sha256sum -c SHA256SUMS
   python3 settings.py normal-spi.bin --default-emulation disabled --output-dir noemu
 
-The tool creates noemu/normal-spi.bin and its SHA256SUMS file. It changes
-only the two persistent-default slots. CPU settings, UEFI variables and
-executable firmware bytes stay unchanged. The original recovery-bootrom.bin
-still matches the modified image. Use enabled instead of disabled to
-create an enabled copy in a different output directory.
+This command writes noemu/normal-spi.bin and a matching noemu/SHA256SUMS
+file (pass enabled with a different output directory to create an enabled
+copy). Only the two persistent-default records change. Executable firmware
+bytes, CPU settings, and UEFI variable areas stay unchanged, so the
+original recovery-bootrom.bin still pairs with noemu/normal-spi.bin.
 
-Use noemu/normal-spi.bin wherever the procedures below use normal-spi.bin.
-The original package checksum does not apply to the modified image.
-To check the copy, run sha256sum -c SHA256SUMS from the noemu directory.
-
-This sets the installation default. Setup displays and edits the stored
-defaults. Restore Defaults discards pending edits. Optional UEFI overrides
-still take priority. See the Platform defaults link in README.md for details.
-
-First installation or migration from another firmware
-
-Use normal-spi.bin and recovery-bootrom.bin from the same build.
-Connect the download USB-C port to the installation host.
-
-Enter BootROM download mode using the board's download control during
-reset. On a CoM260 IFX running Bianbu, the factory bootloader may also
-support entering BootROM by software. In that case, run the following
-command as root on the board before replacing the factory firmware.
-
-  systemctl reboot --reboot-argument=fastboot
-
-In the package directory on the installation host, verify the files
-and load the first stage into RAM.
-
-  sha256sum -c SHA256SUMS
-  fastboot devices
-  fastboot stage recovery-bootrom.bin
-  fastboot continue
-
-Wait for the first stage to report that USB Fastboot is ready. Load
-the complete image into RAM.
-
-  fastboot stage normal-spi.bin
-  fastboot continue
-
-Wait for RAM Recovery - USB Fastboot. Check the board identity.
-
-  fastboot getvar product
-  fastboot getvar partition-size:spi0
-
-Check the product name for your board. Both boards must report 0x800000
-for partition-size:spi0. Stop if either value differs.
-
-  Board         Expected product
-  Pico ITX      SpacemiT K3 Pico ITX
-  CoM260 IFX    SpacemiT K3 CoM260 IFX
-
-The IFX uses a separate fan controller and has no Fastboot ec target.
-
-The spi0 command replaces the entire SPI NOR, including the UEFI boot
-entries, other variables and platform settings. Use it for the first
-installation or when migrating from a different firmware layout.
-Keep power connected throughout the installation.
-
-  fastboot flash spi0 normal-spi.bin
-
-The first OKAY confirms the transfer to RAM. Wait for the final OKAY
-after Fastboot writes the image and verifies it by reading it back.
-If the command fails, stay in RAM Recovery and correct the error before
-retrying. Reboot only after the flash command succeeds.
-
-  fastboot reboot
-
-Updating an existing Ruyi Firmware installation
-
-Use the firmware target when the installed SPI layout matches the new
-image. This preserves UEFI variables, valid platform defaults and the
-CPU selection. The next normal boot performs DDR training again.
-
-Press F9 at boot to enter USB Fastboot. Run these commands on the host.
-
-  sha256sum -c SHA256SUMS
-  fastboot flash firmware normal-spi.bin
-
-If the device reports Unsupported, check the installed layout and board
-model before proceeding. A layout migration requires the full spi0
-procedure above. After a successful update and verification, run
-
-  fastboot reboot
-
-Updating from Setup
-
-Put normal-spi.bin and its matching SHA256SUMS in the same directory on
-a FAT filesystem. In Setup, open Firmware Update and select the image.
-The same preservation rules apply.
-
-For K3 Pico ITX and K3 DEB1 EC flashing, see EC.txt.
+Substitute noemu/normal-spi.bin (and verify noemu/SHA256SUMS) in the
+flashing steps above. In Setup, Restore Defaults reloads these stored
+defaults, while active UEFI variable overrides still take priority. See the
+Platform defaults link in README.md for details.

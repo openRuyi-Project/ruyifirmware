@@ -1,21 +1,27 @@
-EC flashing (SpacemiT K3 Pico ITX and K3 Deb1)
+EC Firmware Update (SpacemiT K3 Pico-ITX and K3 DEB1)
+=====================================================
 
-EC flashing is supported only in EDK2 Fastboot. Use the ec.bin supplied
-by SpacemiT for your board.
+Update the Embedded Controller (EC) from EDK2 USB Fastboot (press F9 at
+boot). EC flashing applies only to the K3 Pico-ITX and K3 DEB1, not the
+CoM260 IFX. Flash only an ec.bin image provided by SpacemiT for your exact
+board.
 
-  fastboot devices
-  fastboot getvar version-ec
-  fastboot flash ec ec.bin
+1. Check the connected device and current EC version, then flash ec.bin:
 
-Keep power connected. Restart the EC only after flash and verification
-report OKAY. Retry on failure.
+     fastboot devices
+     fastboot getvar version-ec
+     fastboot flash ec ec.bin
 
-  fastboot oem reboot-ec
+2. Keep power connected until both flashing and verification report OKAY
+   (retry on failure before rebooting the EC). Then reboot the EC:
 
-Wait 15 seconds, then reboot the board:
+     fastboot oem reboot-ec
 
-  fastboot reboot
+3. Wait 15 seconds for the EC to finish booting, then reboot the board:
 
-Re-enter EDK2 Fastboot and check:
+     fastboot reboot
 
-  fastboot getvar version-ec
+4. Press F9 at startup to re-enter EDK2 Fastboot and confirm the updated EC
+   firmware version:
+
+     fastboot getvar version-ec
