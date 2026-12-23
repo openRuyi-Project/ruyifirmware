@@ -1,172 +1,178 @@
-HiFive Premier P550: installation and recovery
-==============================================
+HiFive Premier P550: Firmware Installation and Recovery
+=======================================================
 
-Use one complete DEBUG or RELEASE package. Run host commands from its
-extracted directory. Check its files with sha256sum -c SHA256SUMS.
+Work from a single extracted RELEASE or DEBUG package directory and verify
+all file checksums before flashing:
 
-For the first update from a P550 image that loaded coreboot at
-0x90000000, use the UART/JTAG recovery files from this package. The
-older UEFI updater rejects the new MCPU image address (0x80000000).
+  sha256sum -c SHA256SUMS
 
-For a first installation or a board that cannot boot Ruyi UEFI, follow
-"Flash SPI from UART/JTAG recovery" below. If Ruyi UEFI already starts,
-you can update directly from Setup or USB Fastboot.
+Choose the procedure matching your board's current state:
 
-Update from a working Ruyi UEFI
--------------------------------
+  Working Ruyi UEFI (0x80000000 MCPU layout)   Follow Section 1 below.
+  First install, unbootable SPI, or older      Follow Section 2 below
+  0x90000000 coreboot layout                   (older UEFI updaters reject
+                                               the 0x80000000 MCPU address).
 
-Copy normal-spi.bin and SHA256SUMS to the same directory on a FAT
-partition on an SD card or USB drive.
-Start the board, press F2, and select Firmware Update. Select the file
-and confirm the update. Wait for verification to finish before restarting.
-The updater preserves UEFI variables, valid platform defaults and DDR ECC.
-On the first installation of this settings format, it uses the image
-records because no valid platform defaults exist yet.
 
-At startup, firmware erases and initializes a variable store whose header
-is invalid. This clears UEFI variables and FTW data at SPI offsets
-0x600000 through 0x68ffff. A valid variable store is preserved.
+1. Update from a working Ruyi UEFI
+----------------------------------
 
-USB Fastboot also supports SPI updates. Enter USB Fastboot from Boot
-Manager before connecting the dual-role USB-A port to the host. Check
-the target before writing:
+Both methods below preserve UEFI variables, valid Platform Settings, and
+DDR ECC. On the first update to the current settings format, the updater
+installs defaults from normal-spi.bin because no valid settings records
+exist yet. At startup, UEFI preserves any valid variable store at SPI
+offsets 0x600000 to 0x68ffff and reformats that region only when its header
+is invalid.
 
-  fastboot getvar product
+Option A: From Firmware Setup
+  Copy normal-spi.bin and its matching SHA256SUMS into one directory on a
+  FAT-formatted microSD card or USB drive. Boot the board, press F2, open
+  Firmware Update, select normal-spi.bin, and confirm. Wait for readback
+  verification to finish before rebooting.
 
-The product must be SiFive HiFive Premier P550. If more than one Fastboot
-device is connected, use fastboot -s SERIAL for both commands.
-After confirming the target, write the image:
+Option B: Over USB Fastboot
+  Open Boot Manager (F12) and enter USB Fastboot BEFORE connecting a data
+  cable from the dual-role USB-A port to your host computer. On the host
+  computer, check the target board name (add -s SERIAL to both commands if
+  several Fastboot devices are connected):
 
-  fastboot flash firmware normal-spi.bin
+    fastboot getvar product
 
-Wait for the write and verification to complete. Disconnect the download
-cable, press Esc to leave Fastboot, then reset the board.
+  Confirm that the product is "SiFive HiFive Premier P550", then write the
+  image:
 
-Flash SPI from UART/JTAG recovery
----------------------------------
+    fastboot flash firmware normal-spi.bin
 
-UART loads the DDR initialization program. JTAG then starts coreboot
-and UEFI from RAM. Before starting, copy normal-spi.bin and SHA256SUMS
-from the same P550 package to one directory on a FAT SD card or USB
-drive. You will use that drive to program SPI in step 5.
+  Wait for writing and readback verification to finish. Disconnect the USB
+  download cable, press Esc on the board to leave Fastboot, and reboot.
 
-1. Prepare the host and identify the two serial ports.
 
-   Debian 13's packaged OpenOCD 0.12.0 is supported:
+2. First install or recovery via UART and JTAG
+----------------------------------------------
 
-     sudo apt install openocd minicom
-     openocd --version
-     sha256sum -c SHA256SUMS
-     ls -l /dev/serial/by-id/
+During recovery, UART loads the DDR initialization program and OpenOCD
+starts coreboot and UEFI in DRAM over JTAG. Before starting, copy
+normal-spi.bin and SHA256SUMS from this package into one directory on a
+FAT-formatted microSD card or USB drive. Step 5 uses that drive to write
+SPI flash.
 
-   The packaged openocd.cfg selects the onboard FT4232. The EIC7700
-   target definition is in eic7700.cfg. For an external CH347 on
-   JTAG0, use ch347.cfg.
+Step 1: Prepare the Linux host and identify the FT4232 ports
+  Debian 13's packaged OpenOCD 0.12.0 is supported:
 
-   The FT4232 provides these interfaces:
+    sudo apt install openocd minicom
+    openocd --version
+    sha256sum -c SHA256SUMS
+    ls -l /dev/serial/by-id/
 
-     Channel A / interface 0   EIC7700 JTAG, used by OpenOCD
-     Channel B / interface 1   MCU JTAG, not used here
-     Channel C / interface 2   EIC7700 serial console and UART upload
-     Channel D / interface 3   MCU command console
+  The packaged openocd.cfg selects the onboard FT4232 and loads the EIC7700
+  target from eic7700.cfg. For an external CH347 probe on JTAG0, use
+  ch347.cfg instead. The onboard FT4232 exposes four channels:
 
-   Use 115200 baud, 8N1, without flow control for both serial terminals.
-   Do not use channel D for the DDR file upload. If more than one FT4232
-   adapter is connected, disconnect the others for this procedure.
-   Run only one OpenOCD process for the selected adapter.
+    Channel A (interface 0)   EIC7700 JTAG (used by OpenOCD)
+    Channel B (interface 1)   MCU JTAG (unused here)
+    Channel C (interface 2)   EIC7700 serial console and UART DDR upload
+    Channel D (interface 3)   MCU command console
 
-2. Enter fresh ROM UART recovery.
+  Set both serial terminals (channels C and D) to 115200 baud, 8N1, no flow
+  control. Never run the DDR upload against channel D. Disconnect any other
+  FT4232 adapters from the Linux host during recovery, and run only one
+  OpenOCD process at a time.
 
-   On the channel D MCU command console, run:
+Step 2: Power-cycle the SoC into fresh BootROM UART recovery
+  On the channel D MCU console, select software UART boot mode (0000):
 
-     bootsel-s sw 0
-     bootsel-g
+    bootsel-s sw 0
+    bootsel-g
 
-   Confirm software control and selector 0000 before continuing:
+  Confirm software mode and selector 0000, then power-cycle the SoM (a
+  normal reboot does NOT enter fresh BootROM recovery, and USB debug
+  enumeration alone does not indicate SoM power):
 
-     sompower-s 0
-     sompower-g
+    sompower-s 0
+    sompower-g
 
-   Wait until sompower-g reports OFF, then run:
+  Wait until sompower-g reports OFF, then turn SoM power back on:
 
-     sompower-s 1
-     sompower-g
+    sompower-s 1
+    sompower-g
 
-   Confirm that sompower-g reports ON before the UART upload.
-   USB debug enumeration alone does not mean that the SoC is powered.
-   A normal reboot is not a substitute for this recovery power cycle.
+  Confirm sompower-g reports ON before starting the UART upload.
 
-3. Upload DDR initialization through channel C.
+Step 3: Upload DDR initialization over channel C
+  Close the channel C terminal while keeping channel D open. From the
+  extracted package directory, run upload-ddr.sh with the channel C device
+  identified in Step 1:
 
-   Close the channel C terminal. Keep the channel D terminal available.
-   Run this from the extracted package directory, replacing the device
-   path with the channel C device identified in step 1:
+    sh upload-ddr.sh /dev/serial/by-id/usb-FTDI_Quad_RS232-HS-if02-port0
 
-     sh upload-ddr.sh /dev/serial/by-id/usb-FTDI_Quad_RS232-HS-if02-port0
+  The helper temporarily enables upload flow control and restores normal
+  serial settings when finished. Wait for "Upload finished". All four main
+  harts now wait for JTAG with DDR initialized.
 
-   The helper temporarily enables the upload flow control and restores
-   the serial settings when it finishes. Wait for "Upload finished".
-   The four main harts now wait for JTAG with DDR initialized.
+Step 4: Boot UEFI in RAM via OpenOCD
+  Reopen the channel C terminal to watch boot output, then run from the
+  same package directory:
 
-4. Start UEFI from RAM.
+    openocd -f openocd.cfg -f load-ram.tcl -c shutdown
 
-   Reopen the channel C terminal so you can see the board's output.
-   Run from the same package directory:
+  Do not issue an OpenOCD reset after DDR initialization.
 
-     openocd -f openocd.cfg -f load-ram.tcl -c shutdown
+  The loader checks that all four harts sit in matching UART recovery code,
+  loads and verifies recovery-jtag.rom in DRAM, and starts coreboot. Wait
+  for these lines:
 
-   The loader checks all four harts and the matching UART recovery code.
-   It then loads and verifies recovery-jtag.rom in DRAM. Wait for:
+    RAM image verified. Starting the UART-loaded cache handoff...
+    Cache handoff verified on all four harts.
+    coreboot RAM recovery started
 
-     RAM image verified. Starting the UART-loaded cache handoff...
-     Cache handoff verified on all four harts.
-     coreboot RAM recovery started
+  Watch channel C for the UEFI screen and press F2 for Setup.
 
-   Watch channel C for the UEFI screen. Press F2 for Setup.
-   Do not issue an OpenOCD reset after DDR initialization.
+Step 5: Restore SPI boot selection and update SPI flash
+  With UEFI running in Setup, restore hardware SPI boot mode (0010) on the
+  channel D MCU console:
 
-5. Restore SPI boot selection and update the firmware.
+    bootsel-s hw 2
+    bootsel-g
 
-   Once UEFI is running, use the channel D MCU console:
+  Confirm that bootsel-g reports 0010 while the SoC is powered on. In Setup
+  on channel C, open Firmware Update, select normal-spi.bin on the
+  FAT-formatted microSD card or USB drive, and press Y. Wait for "Firmware
+  written and verified.", press Enter to reboot, and confirm that F2 opens
+  Setup again from SPI.
 
-     bootsel-s hw 2
-     bootsel-g
 
-   With the SoC powered, confirm that the selector reports 0010 for SPI.
-   In UEFI Setup, open Firmware Update on channel C. Select normal-spi.bin
-   on the FAT drive and press Y. Wait for "Firmware written and verified."
-   Press Enter to restart. On channel C, check that F2 opens Setup again.
+Troubleshooting UART and JTAG recovery
+--------------------------------------
 
-If recovery stops
------------------
+JTAG reports all 0s or 1s, or cannot examine a hart:
+  No image was loaded into RAM. Check SoC power with sompower-g, verify the
+  debug cable and channel A selection, and repeat Steps 2 through 4 after a
+  fresh power cycle. Swapping firmware files cannot fix an unreachable TAP.
 
-JTAG reports all zeroes, all ones, or cannot examine a hart:
-  No RAM image has been loaded. Check SoC power with sompower-g, the debug
-  cable, and channel A selection. Repeat steps 2 through 4 after a power
-  cycle. Changing the firmware file does not repair an unreadable TAP.
+A hart is not in fresh UART recovery, or the UART code mismatches:
+  Use every file from the exact same package directory. Do not combine an
+  older recovery-ddr.ihex upload with a newer Tcl loader. Repeat Steps 2
+  through 4 after a power cycle.
 
-A hart is not in fresh UART recovery, or the UART code does not match:
-  Use every file from the same package. Repeat steps 2 through 4 with its
-  recovery-ddr.ihex. Do not combine an older DDR upload with a new loader.
+The script requests riscv exec_progbuf or OpenOCD reports no working memory:
+  An older Tcl loader is in use. Run OpenOCD with this package's
+  load-ram.tcl and recovery-addresses.tcl, which support Debian 13 OpenOCD
+  and configure the verification workspace.
 
-The script requests riscv exec_progbuf or reports no working memory:
-  You are using an older loader. Use this package's load-ram.tcl and
-  recovery-addresses.tcl. The current loader supports Debian 13 OpenOCD
-  and provides the workspace needed for verification.
+Newer OpenOCD releases print configuration deprecation warnings:
+  That syntax is kept for compatibility with OpenOCD 0.12.0. Distinguish
+  those syntax warnings from an actual TAP scan or verification error.
 
-Newer OpenOCD prints deprecation warnings for the configuration syntax:
-  The syntax is retained for compatibility with OpenOCD 0.12.0. Distinguish
-  these warnings from a failed TAP scan or failed image verification.
+Optional 5 MHz JTAG clock:
+  Once the default 1 MHz clock works reliably, you can run at 5 MHz with:
 
-The default JTAG clock is 1 MHz. After the default procedure works, an
-optional 5 MHz command is:
+    openocd -f openocd.cfg -c 'adapter speed 5000' -f load-ram.tcl -c shutdown
 
-  openocd -f openocd.cfg -c 'adapter speed 5000' -f load-ram.tcl -c shutdown
 
 Raw SPI replacement
 -------------------
 
-Use fastboot flash spi0 IMAGE only for a deliberate raw replacement. It
-replaces the entire chip, including UEFI variables, platform settings and
-any factory data. Bytes beyond the supplied file are erased. The older
-name spi selects the same chip. Use firmware for a preserving update.
+Use fastboot flash spi0 IMAGE (or the older alias spi) only for a
+deliberate full-chip replacement. Unlike firmware, raw spi0 overwrites the
+entire chip (including UEFI variables, Platform Settings, and factory data)
+and erases all flash blocks beyond the image file.
