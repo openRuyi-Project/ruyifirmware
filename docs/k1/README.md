@@ -1,12 +1,20 @@
 # SpacemiT K1
 
-The K1 image supports the Banana Pi BPI-F3 with dual-rank LPDDR4X.
-Boot from eMMC boot0 or a recovery microSD card. Each image includes
-the SRAM loader, coreboot, OpenSBI, EDK2 and the board device tree.
+The Banana Pi BPI-F3 and Orange Pi RV2 use the same K1 firmware.
+Choose the image for the boot medium. All three images contain the
+same coreboot ROM, both device trees, OpenSBI and EDK2.
 
-Coreboot selects the device tree by the product name in the board
-EEPROM. It uses the BPI-F3 device tree if the EEPROM is unreadable or
-invalid. If a valid EEPROM identifies an unsupported board, boot stops.
+| Board | Normal boot | Recovery |
+| --- | --- | --- |
+| Banana Pi BPI-F3 | `normal-boot0.bin` in eMMC boot0 | `recovery-sd.img` |
+| Orange Pi RV2 | `normal-spi.bin` in SPI NOR | `recovery-sd.img` |
+
+Coreboot selects the device tree from the product name in the board
+EEPROM. The RV2 names `x1_orangepi-rv2`, `k1-x_InnoBoard-Pi` and
+`k1-orangepi-rv2` all select `k1-orangepi-rv2.dtb`. A valid record
+without a product name selects the BPI-F3 and retains valid Ethernet
+addresses. An unreadable or invalid EEPROM also selects the BPI-F3,
+without EEPROM addresses. An unknown product name stops the boot.
 
 See [Installation](INSTALL.txt) for media selection and write instructions.
 
@@ -29,15 +37,22 @@ plain HTTP only. Connect an onboard Ethernet port before power-on.
 Press F12 to view the available boot entries. The firmware reads the
 Ethernet addresses from the board EEPROM.
 
-UEFI uses the serial console. The virtual clock starts at the firmware
-build time. On the BPI-F3, UEFI variables are available only during
-boot. Linux cannot use `efibootmgr` to change the boot order.
+In the UEFI Shell, run `tlv_eeprom -r` to read the board EEPROM. This
+discards staged changes. Run `help tlv_eeprom` for the other options.
+
+On the RV2, SPI boot provides persistent UEFI variables. Linux can
+use `efibootmgr` to change the boot order. UEFI reserves the flash
+controller for runtime access. Boot the SD recovery image to update
+the SPI firmware from Linux. If the initial SPI NOR probe fails,
+UEFI uses temporary variables and cannot save Platform Settings.
+
+On the BPI-F3 and during SD recovery, UEFI variables are available
+only during boot. The virtual clock starts at the firmware build time.
 
 ## Platform Settings
 
-K1 saves platform settings across restarts. The BPI-F3 stores them
-in eMMC boot0. Boot from that partition to edit the settings on this
-board. SD recovery shows read-only build defaults.
+Boot from eMMC boot0 on the BPI-F3 or SPI NOR on the RV2 to save
+settings across restarts. SD recovery shows read-only build defaults.
 
 Press F2 and open **Platform Settings**. Press F10 to save changes.
 Restart to apply them.

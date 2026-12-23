@@ -1,4 +1,4 @@
-SpacemiT K1 installation for the Banana Pi BPI-F3
+SpacemiT K1 installation for the Banana Pi BPI-F3 and Orange Pi RV2
 
 Use these images only on boards that accept development signing keys.
 Choose RELEASE for normal operation or DEBUG for serial diagnostics.
@@ -6,14 +6,15 @@ Extract the archive and check the files in the package directory.
 
   sha256sum -c SHA256SUMS
 
-Stop if any check fails. The two 4 MiB images use different boot headers.
+Stop if any check fails. Select the 4 MiB image for the boot medium.
 
   recovery-sd.img     Start of the entire microSD card
-  normal-boot0.bin    eMMC boot0 hardware partition
+  normal-boot0.bin    BPI-F3 eMMC boot0 hardware partition
+  normal-spi.bin      Orange Pi RV2 SPI NOR, starting at offset zero
 
 The K1 checks the SD card first. Keep a working recovery card available
-when installing to eMMC. The recovery image starts UEFI and contains
-no operating system. To boot Linux from the recovery environment,
+when installing to eMMC or SPI NOR. The recovery image starts UEFI.
+It contains no operating system. To boot Linux from recovery,
 prepare an EFI system partition with \EFI\BOOT\BOOTRISCV64.EFI in the
 eMMC user area or on a USB or NVMe drive. Connect the drive before
 power-on.
@@ -43,11 +44,11 @@ Set CARD to the whole card device. Check the device name and capacity.
     echo "Readback verified"
   )
 
-Stop on any error. Insert the card into the powered-off BPI-F3 and
+Stop on any error. Insert the card into the powered-off board and
 power it on. Look for "K1 SRAM: SD" on the 115200 8N1 serial console.
-This step leaves eMMC unchanged.
+This step leaves eMMC and SPI NOR unchanged.
 
-eMMC installation
+BPI-F3 eMMC installation
 
 Start Linux on the BPI-F3 and open a root shell in the verified package
 directory. Identify the eMMC by its type and capacity. The example
@@ -87,15 +88,62 @@ If the write or comparison fails, keep the recovery card and correct
 the error before retrying. After a successful comparison, shut down,
 remove the recovery card and power on. Look for "K1 SRAM: eMMC boot0".
 
+Orange Pi RV2 SPI installation and update
+
+Start Linux through the SD recovery firmware. Confirm that the serial
+console shows "K1 SRAM: SD". Booting the firmware from SPI reserves
+the flash controller for UEFI. Booting only the OS from SD does not
+release the controller.
+
+Use a Linux kernel with the K1 SPI driver and SPI NOR support. The
+following commands require a writable MTD device for the entire 16 MiB
+chip. If Linux lists only partitions, stop and use a recovery kernel
+that exposes the whole chip. Keep the recovery card until the SPI boot
+succeeds.
+
+Open a root shell in the verified package directory. Identify the NOR
+device in /proc/mtd. The example uses mtd0. Install flashcp from
+mtd-utils if needed.
+
+  cat /proc/mtd
+  MTD=mtd0
+
+The write replaces the boot firmware in the first 4 MiB. It preserves
+the RV2 platform settings and UEFI variables outside this range.
+Keep power connected until verification finishes.
+
+  (
+    set -eu
+    board=$(tr '\0' '\n' </proc/device-tree/compatible | head -n 1)
+    test "$board" = xunlong,orangepi-rv2
+    test -c "/dev/$MTD"
+    test "$(cat "/sys/class/mtd/$MTD/type")" = nor
+    test "$(cat "/sys/class/mtd/$MTD/size")" = 16777216
+    test "$(stat -c %s normal-spi.bin)" = 4194304
+    sha256sum -c SHA256SUMS
+    flashcp -v normal-spi.bin "/dev/$MTD"
+    cmp -n 4194304 normal-spi.bin "/dev/$MTD"
+    echo "Readback verified"
+  )
+
+If verification fails, keep the recovery card in place and correct the
+error before retrying. After verification, shut down, remove the card
+and power on. Look for "K1 SRAM: SPI NOR" on the serial console.
+
+On first boot, UEFI initializes a blank variable store. If it cannot
+use a nonempty store, it preserves the data. Variables then last for
+one boot and Platform Settings are read-only. Rewriting the 4 MiB
+image does not clear the variable store.
+
 UEFI boot
 
 Place the OS loader at \EFI\BOOT\BOOTRISCV64.EFI on a FAT system
-partition in the eMMC user area or on an SD, USB or NVMe drive. To
-start firmware from eMMC boot0, use an SD card without a K1 boot
-image or leave the slot empty.
+partition in the eMMC user area or on an SD, USB or NVMe drive.
+For normal firmware boot, leave the SD slot empty or use a card
+without a K1 boot image.
 
-Press F12 to select a disk. UEFI boot variables last for one boot.
-To enable PXE or HTTP Boot, start the firmware from eMMC boot0. Press
-F2, open Platform Settings and enable the required option. Press F10
-to save. Restart and press F12 to select a network boot entry.
-Platform Settings are read-only during SD recovery.
+Press F12 to select a disk. To enable PXE or HTTP Boot, start the
+firmware from eMMC boot0 on the BPI-F3 or SPI NOR on the RV2.
+Press F2, open Platform Settings and enable the required option.
+Press F10 to save. Restart and press F12 to select a network boot
+entry. Platform Settings are read-only during SD recovery.
