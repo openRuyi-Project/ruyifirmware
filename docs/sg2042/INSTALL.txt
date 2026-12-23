@@ -1,89 +1,99 @@
-SOPHGO SG2042 boot images
+SOPHGO SG2042 Firmware Installation Guide
+=========================================
 
-Select the package for your board before writing an image.
+Select the release package matching your board before writing an image. The
+two packages are not interchangeable:
 
-  sg2042          Milk-V Pioneer and SOPHGO EVB v1 or v2
-  sg2042-pisces   Dual-socket SOPHGO Pisces SRA1-20
+  sg2042          Milk-V Pioneer and SOPHGO EVB v1 or v2 (single-socket)
+  sg2042-pisces   SOPHGO Pisces SRA1-20 (dual-socket)
 
-For Pisces, follow the OpenBMC instructions below. Use the same image
-on both sockets. For SD recovery, write recovery-sd.img to the boot
-card for each socket. Remove the cards before testing SPI boot.
+Follow Part 1 for Milk-V Pioneer and SOPHGO EVB, or Part 2 for SOPHGO
+Pisces SRA1-20.
 
-Milk-V Pioneer and SOPHGO EVB
------------------------------
 
-Use openRuyi Linux ruyi/v7.3.9-3 or a compatible kernel with the
-RISC-V EFI runtime MMIO fix. Linux uses its native RTC driver to
-access the hardware clock.
+Part 1: Milk-V Pioneer and SOPHGO EVB
+-------------------------------------
 
-Use recovery-sd.img for an initial boot from an SD card. The 64 MiB
-image contains an MBR and one FAT32 partition. Verify the package first.
+Use openRuyi Linux ruyi/v7.3.9-3 or a kernel carrying the RISC-V EFI
+runtime MMIO fix. Linux accesses the hardware clock directly through its
+native RTC driver. UEFI reserves SPI1 at runtime (including during microSD
+boot) while leaving SPI0 available to Linux. The pinned kernel keeps their
+shared flash clock enabled. On older kernels without that patch, enable
+CONFIG_REGULATOR_FIXED_VOLTAGE=y so Linux does not disable the shared SPI
+clock during boot.
 
-  sha256sum -c SHA256SUMS
+1. Booting from a microSD recovery card:
+   Verify the extracted package checksums first:
 
-Write recovery-sd.img to the whole card with a disk image writer.
-This replaces its partition table and contents. Select the board's SD
-boot mode. The FAT root contains fip.bin and zsbl.bin. The riscv64
-directory contains the board device trees.
+     sha256sum -c SHA256SUMS
 
-To keep an existing card with an MBR and a FAT32 first partition, mount
-the partition and copy the boot files and board device trees. The
-commands below replace existing files with the same names. If you use a
-custom device tree, save it first and restore it under the board
-filename after copying. These commands assume a mount point of /mnt/sd.
+   recovery-sd.img is a 64 MiB disk image containing an MBR partition table
+   and one FAT32 partition with fip.bin, zsbl.bin, and riscv64/*.dtb.
 
-  mcopy -o -i recovery-sd.img@@1048576 ::fip.bin ::zsbl.bin /mnt/sd/
-  mkdir -p /mnt/sd/riscv64
-  mcopy -o -i recovery-sd.img@@1048576 '::/riscv64/*.dtb' /mnt/sd/riscv64/
+   For a spare microSD card, write recovery-sd.img to the whole card (which
+   replaces its partition table and contents) and select the board's
+   microSD boot mode.
 
-Unmount the partition before removing the card.
+   To preserve an existing MBR microSD card whose first partition is FAT32,
+   mount that partition (for example, at /mnt/sd) and copy the boot files
+   with mtools. These commands overwrite matching filenames. If you use a
+   custom device tree, back it up first and restore it under the board
+   filename after copying:
 
-On Pioneer and the EVBs, copy normal-spi.bin and its matching
-SHA256SUMS to a FAT filesystem. Press F2, open Firmware Update and select
-the .bin file. Setup verifies its checksum and board layout. It writes and
-reads back the boot files on SPI1 before updating the partition table.
-The update preserves UEFI variables on SPI1 and data outside those regions.
-If an earlier firmware stored your settings on SPI0, record the boot order
-and Setup settings before updating. Enter them again after the update.
+     mcopy -o -i recovery-sd.img@@1048576 ::fip.bin ::zsbl.bin /mnt/sd/
+     mkdir -p /mnt/sd/riscv64
+     mcopy -o -i recovery-sd.img@@1048576 '::/riscv64/*.dtb' /mnt/sd/riscv64/
 
-UEFI reserves SPI1 for firmware, including on SD boots. Linux can use
-a separate flash connected to SPI0. The pinned kernel keeps the shared
-flash clock on. With older kernels that lack this change, enable
-CONFIG_REGULATOR_FIXED_VOLTAGE=y so the clock stays on during boot.
-If SPI1 lacks a usable Ruyi variable partition, UEFI uses RAM variables
-for that boot. Booting from SD does not install the image to SPI.
+   Unmount /mnt/sd before removing the microSD card. Booting from microSD
+   does not write SPI flash. If SPI1 lacks a usable Ruyi variable
+   partition, UEFI uses temporary RAM variables for that boot.
 
-SOPHGO Pisces SRA1-20
----------------------
+2. Installing or updating SPI1 from Firmware Setup:
+   Copy normal-spi.bin and its matching SHA256SUMS file into one directory
+   on a FAT volume. Boot the board, press F2 for Firmware Setup, open
+   Firmware Update, and select normal-spi.bin.
 
-Use openRuyi Linux ruyi/v7.3.9-3 with the default Compact memory layout.
-Enable CONFIG_NUMA=y. Set CONFIG_NR_CPUS to at least 128 and
-CONFIG_NODES_SHIFT to at least 3. Add pcie_ports=compat to the Linux
-command line. UEFI reserves SPI1 and SPI3.
+   Setup verifies the checksum and board layout, writes and reads back the
+   boot files on SPI1, and updates the partition table last. This preserves
+   UEFI variables on SPI1 and flash contents outside the boot regions. If
+   an older firmware stored your settings on SPI0, record your boot order
+   and Setup settings beforehand and re-enter them after updating.
 
-Install through OpenBMC
-~~~~~~~~~~~~~~~~~~~~~~
 
-Use this procedure only on SOPHGO Pisces SRA1-20. It writes the same
-16 MiB normal-spi.bin to SPI1 on socket 0 and SPI3 on socket 1. It
-resets UEFI variables and selects Compact for the next boot. The last
-48 MiB of each chip must match and will be left intact.
+Part 2: SOPHGO Pisces SRA1-20 (Dual-Socket)
+-------------------------------------------
 
-1. Keep the BMC powered. Stop any other host flash operation. Shut down
-   the host. Use Bash on a Linux workstation in the extracted
-   sg2042-pisces package directory. Replace BMC_HOSTNAME with the BMC
-   address. Keep this terminal open for step 2.
+Use the exact same image on both sockets. For microSD recovery, write
+recovery-sd.img to the boot microSD card for each socket, and remove both
+cards before testing SPI boot.
+
+Run openRuyi Linux ruyi/v7.3.9-3 with the default Compact memory layout.
+Enable CONFIG_NUMA=y, set CONFIG_NR_CPUS to at least 128, set
+CONFIG_NODES_SHIFT to at least 3, and add pcie_ports=compat to the Linux
+kernel command line. UEFI reserves SPI1 and SPI3.
+
+Install to both sockets through OpenBMC
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+WARNING: Run this procedure only on SOPHGO Pisces SRA1-20. It writes the
+same 16 MiB normal-spi.bin to SPI1 on socket 0 and SPI3 on socket 1, resets
+UEFI variables, and selects Compact memory mode for the next boot. The
+remaining 48 MiB tail of each 64 MiB flash chip must match and is left
+intact.
+
+1. Keep the BMC powered, stop any other host flash operations, and shut
+   down the host server. Open Bash on a Linux host in the extracted
+   sg2042-pisces package directory, replace BMC_HOSTNAME with the BMC
+   address, and start with power=off (keep this shell open for Step 2):
 
      BMC=root@BMC_HOSTNAME
      power=off
 
-   Start with power=off. See "Flash not detected" below if the BMC
-   cannot find the NOR devices.
-
-2. Run the entire block below. It verifies the package, copies the image
-   to the BMC and finds image-host0 and image-host1 by chip select.
-   MTD numbers can change after the BMC probes the flash. Do not reset
-   the BMC or change the host power state during the operation.
+2. Run the entire block below unmodified. It verifies the package, copies
+   normal-spi.bin to the BMC, claims the SPI mux GPIOs, locates image-host0
+   and image-host1 by chip select (because MTD numbers can shift on
+   re-probe), writes and verifies both chips, and returns flash ownership
+   to the host. Do not reset the BMC or change host power during the run:
 
 (
 set -eu
@@ -182,35 +192,34 @@ echo 'Both chips verified'
 SH
 )
 
-3. Confirm that the block succeeded and printed both messages.
+3. Confirm that the script succeeded and printed both lines:
 
      Both chips verified
      Flash ownership returned to host
 
-   Remove the boot SD cards and cold-start both sockets together.
+   Remove any boot microSD cards and cold-start both sockets together.
 
-Flash not detected
-~~~~~~~~~~~~~~~~~~
+If the BMC reports "Flash not detected" with host power off
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Only retry with power=on if the BMC reported "Flash not detected"
-with the host off and then printed "Flash ownership returned to host".
-Other failures require separate investigation.
+Retry with power=on only if Step 2 failed with "Flash not detected" while
+power=off and then printed "Flash ownership returned to host". Investigate
+any other failure separately before retrying.
 
-On Ruyi Firmware, power on the host, press F12 and select UEFI Shell.
-Press Esc to skip startup.nsh. The built-in shell disables the UEFI
-watchdog. Wait for the Shell> prompt and leave it idle. If an external
-watchdog can reset the host, stop it before proceeding. Never run this
-update with the host OS running.
+1. Power on the host running Ruyi Firmware, press F12 for Boot Manager,
+   select UEFI Shell, and press Esc to skip startup.nsh. The built-in UEFI
+   Shell disables the UEFI watchdog. Leave the host idle at Shell>, and
+   stop any external BMC or hardware watchdog that could reset the host.
+   Never run this update while a host OS is running.
+2. In the same Linux host shell, set power=on, repeat Step 2, and then
+   complete Step 3:
 
-In the same workstation terminal, set the following value and repeat
-step 2. After a successful update, complete step 3.
+     power=on
 
-  power=on
+Recovering from an interrupted write
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Interrupted update
-~~~~~~~~~~~~~~~~~~
-
-If a write fails, keep the host off or at the idle UEFI Shell prompt.
-After flash ownership returns to the host, repeat step 2 with the same
-image. If the tails differ or ownership is uncertain, stop. Do not
-boot from a partially updated pair.
+If a write fails mid-run, keep the host powered off (or idle at Shell>),
+confirm "Flash ownership returned to host", and repeat Step 2 with the same
+image. Stop if the 48 MiB flash tails differ or if flash ownership is
+uncertain. Do not boot the host from a partially updated pair.
