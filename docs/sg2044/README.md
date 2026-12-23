@@ -1,8 +1,118 @@
-# Sophgo SRD3-10 and SRD3-12
+# SOPHGO SRD3-10 and SRD3-12 (SG2044)
 
-Both boards use the same SG2044 firmware package and have C920V2 cores.
-The firmware runs in CPU mode with no accelerator memory reservation.
-The standard PCIe address map is the default. The image is unsigned.
+The **SOPHGO SRD3-10** and **SRD3-12** share one unsigned SG2044 firmware
+package (C920V2 cores). Firmware runs in CPU mode with no accelerator memory
+reservation and uses the standard PCIe address map by default.
+
+See [INSTALL.txt](INSTALL.txt) for microSD recovery, **Firmware Setup**
+updates, and remote OpenBMC installation on the SRD3-12.
+
+## Boot flow, board detection, and PCIe map
+
+Connect to **`UART1` at 115200 baud, 8N1** for the UEFI serial console.
+
+On either microSD or `SPI0`, the FSBL initializes DRAM and loads coreboot. The
+coreboot image embeds both board device trees (compiled from the pinned Linux
+source) and detects the board automatically:
+
+1. Coreboot queries the BMC with an IPMI `Get Device ID` request over SSIF. A
+   valid response selects the **SRD3-12** device tree.
+2. If no BMC acknowledges the SSIF request address, coreboot reads register
+   `0x00` at `I2C1` address `0x17`. Board type `0xb2` selects **SRD3-10**
+   regardless of MCU firmware version. Both boards report `0xb2` in that
+   register, so coreboot always checks SSIF first.
+3. On any other probe error or an unknown type ID, coreboot reports the failure
+   and halts before driving the PCIe reset lines.
+
+OpenSBI and UEFI inherit the selected device tree. UEFI includes built-in NVMe,
+AHCI, and xHCI drivers for PCIe storage and USB devices.
+
+| Board | Linux PCI domains | Matching UEFI segments |
+| --- | --- | --- |
+| SRD3-10 and SRD3-12 | Domains `0` through `4` | Segments `0, 2, 4, 6, 8` |
+| SRD3-12 extra root port (`PCIE2`) | Domain `5` | Segment `5` |
+
+## Firmware Setup, graphics, and BMC video
+
+Open **System Information** in Setup to inspect CPUs, memory, PCIe devices, and
+storage.
+
+**PCIe graphics:** Enable or disable **UEFI driver emulation** under **Platform
+Settings** in Setup, then save and reboot. By default (`X64EMU_ENABLE=TRUE`),
+builds include the x64 driver emulator and the AMD ARM64 GOP for supported GPUs
+such as Polaris. See [Platform defaults](../settings.md) for how
+`X64EMU_ENABLE` and `EMULATION_ENABLE` control build-time and initial runtime
+behavior.
+
+**SRD3-12 BMC display:** Firmware also drives the ASPEED BMC display
+controller natively. On the SRD3-12, UEFI output appears on the local BMC
+display and remote KVM console even without driver emulation.
+
+## SRD3-10 onboard Ethernet
+
+Enable PXE or HTTP Boot on the onboard gigabit port under **Platform Settings**
+in Setup, then save and reboot to see network entries in **Boot Manager**.
+Enable the Motorcomm PHY driver (`CONFIG_MOTORCOMM_PHY`) in Linux for this
+port.
+
+UEFI uses a valid MAC address from the device tree or Ethernet controller. If
+neither provides a valid address, UEFI reads a locally administered unicast MAC
+saved in `SPI0` (generating and saving one on first boot when `SPI0` variable
+storage is writable).
+
+## Platform Settings
+
+At startup, firmware checks the `ruyi-vars` partition on `SPI0`, even when
+booting from a microSD card. `ruyi-vars` occupies the same flash blocks as the
+variable volume in the factory `SG2044.fd` layout. Setup offers both options
+below only when `SPI0` has a writable variable store. When UEFI uses temporary
+RAM variables, it keeps the standard PCIe layout, and coreboot selects native
+instructions if it cannot read a valid saved instruction mode.
+
+### RVA23U64 emulation
+
+Select **Platform Settings > RVA23U64 emulation**, save, and reboot. User-mode
+pointer masking (`Supm`) is unsupported.
+
+| Setting | Behavior |
+| --- | --- |
+| `Disabled` (default) | Use only the native C920V2 instruction set. |
+| `Instructions only` | Emulate missing RVA23U64 instructions while keeping the native ISA list in the Linux device tree. |
+| `Instructions and Linux device tree` | Enable emulation and report the emulated extensions to Linux. |
+
+### Large BAR
+
+Select **Platform Settings > Large BAR** (`Disabled` by default), save, and
+reboot. Enabling Large BAR expands UEFI segment 0's prefetchable window from 32
+GiB to **128 GiB** at `0x4000000000` on one connector while disabling a
+second connector in the board device tree:
+
+| Board | Connector given the 128 GiB window | Connector disabled by Large BAR |
+| --- | --- | --- |
+| SRD3-10 | Physical slot 2 | Physical slot 1 |
+| SRD3-12 | `PCIE3` | `PCIE1` |
+
+A 64-bit prefetchable device BAR configured for 128 GiB consumes that entire
+window. For a Resizable BAR device, UEFI requests space for the BAR size
+currently active on the card. If UEFI cannot configure the 128 GiB window, it
+restores the standard 32 GiB layout. Linux receives the PCIe layout that UEFI
+used during enumeration. An OS loader that supplies its own DTB must match the
+active PCIe layout and preserve the firmware-supplied ISA list.
+
+## Linux `SPI0` reservation and clock requirement
+
+UEFI reserves `SPI0` for runtime variables (such as `BootNext` and `BootOrder`),
+while Linux retains `SPI1`. Firmware adds an always-on fixed-clock regulator
+consumer to the DTB so Linux keeps the shared flash clock enabled when `SPI1`
+is idle.
+
+> **Important:** Build `CONFIG_REGULATOR_FIXED_VOLTAGE=y` directly into the
+> Linux kernel. If built as a module (`=m`), Linux disables unused clocks
+> before modules load, and runtime EFI variable writes fail until the driver
+> binds. An OS loader that replaces the DTB must preserve both the `SPI0`
+> reservation and this clock consumer.
+
+## Building from source
 
 Run these commands from the repository root:
 
@@ -11,105 +121,6 @@ make BOARD=sg2044 prepare
 make BOARD=sg2044 TARGET=DEBUG package
 ```
 
-The package in `dist/sg2044/DEBUG/` includes `normal-spi.bin` for SPI0
-and a 64 MiB `recovery-sd.img` for microSD. Use `TARGET=RELEASE` for
-the release build. See [installation instructions](INSTALL.txt).
-
-The coreboot image contains both board device trees compiled from the
-pinned Linux source.
-
-On either medium, the FSBL initializes DRAM and loads coreboot. Coreboot
-selects the SRD3-12 device tree when it receives a valid IPMI Get Device ID
-response over SSIF. Both boards report type `0xb2` in register `0x00` at
-I2C1 address `0x17`. Coreboot uses this register only if the BMC does
-not acknowledge the request address. In that case, type `0xb2` selects
-SRD3-10 regardless of MCU firmware version. On any other probe error
-or an unknown type, coreboot reports the failure and stops before driving
-the PCIe reset lines. OpenSBI and UEFI use the selected device tree.
-Setup uses UART1 at 115200 baud.
-
-Linux PCI domains 0 through 4 correspond to UEFI segments 0, 2, 4, 6 and 8
-on both boards. The SRD3-12 has a sixth root port at connector PCIE2.
-This port uses Linux domain 5 and UEFI segment 5. UEFI includes NVMe,
-AHCI and xHCI drivers for PCI storage and USB devices.
-
-## UEFI Setup and graphics
-
-Open **System Information** to view CPUs, memory, PCIe devices and
-storage. To run a supported graphics driver, enable **UEFI driver
-emulation** in **Platform Settings**. Save the setting and restart.
-The default build includes the emulator and the AMD ARM64 GOP for
-supported GPUs, including Polaris. All boards default to `X64EMU_ENABLE=TRUE`.
-Set `EMULATION_ENABLE=FALSE` to keep the emulator and its Setup option
-with emulation initially disabled. Existing saved settings take precedence.
-Set `X64EMU_ENABLE=FALSE` explicitly to omit the emulator, its Setup option
-and the AMD GOP.
-
-The firmware also drives the ASPEED BMC display. On the SRD3-12, UEFI
-output appears on the BMC display and its remote console without driver
-emulation.
-
-## SRD3-10 Ethernet
-
-Use **Platform Settings** in Setup to enable PXE or HTTP boot on the
-on-board Ethernet port. Save the setting and restart to see the network
-entries in Boot Manager.
-
-Enable the Motorcomm PHY driver (`CONFIG_MOTORCOMM_PHY`) in Linux for
-the on-board gigabit port.
-
-UEFI uses a valid MAC address from the device tree or the Ethernet
-controller. If both are missing, UEFI reads the local unicast address
-saved in SPI0. On the first boot it generates and saves one. This
-fallback requires writable SPI0 variable storage.
-
-## Platform Settings
-
-Setup offers both options when SPI0 has a writable variable store. UEFI
-uses the standard PCIe layout with RAM variables. Coreboot selects
-native instructions if it cannot read a valid saved instruction mode.
-
-### RVA23U64 emulation
-
-In **Platform Settings**, select **RVA23U64 emulation**, save and restart.
-Supm is unsupported.
-
-| Setting | Behavior |
-| --- | --- |
-| Disabled (default) | Use the native instruction set. |
-| Instructions only | Enable emulation. Linux sees the native ISA list. |
-| Instructions and Linux device tree | Enable emulation and report the emulated extensions to Linux. |
-
-### Large BAR
-
-In **Platform Settings**, select **Large BAR**, save and restart.
-The default is **Disabled**. UEFI adjusts the PCIe resources in the
-device tree that coreboot selected for the board.
-
-| Board | Connector with the 128 GiB window | Connector disabled by Large BAR |
-| --- | --- | --- |
-| SRD3-10 | Physical slot 2 | Physical slot 1 |
-| SRD3-12 | PCIE3 | PCIE1 |
-
-With Large BAR disabled, UEFI segment 0 has a 32 GiB prefetchable window.
-Enabling Large BAR gives this segment a 128 GiB window at `0x4000000000`.
-A 64-bit prefetchable device BAR configured for 128 GiB requires the
-entire window. For a Resizable BAR, UEFI requests space for the size
-already selected on the device.
-
-Linux receives the PCIe layout that UEFI used for enumeration.
-If the 128 GiB window cannot be configured, UEFI restores
-the standard layout. An OS loader that supplies its own DTB must select
-the matching PCIe layout and preserve the ISA list passed by the firmware.
-
-At startup UEFI reads the setting from the board's SPI0 flash, independently
-of the SD card. The `ruyi-vars` partition occupies the same blocks as the
-variable volume in the original `SG2044.fd` partition.
-
-UEFI reserves SPI0 for runtime variables such as `BootNext` and
-`BootOrder`. Linux retains SPI1. The firmware adds an always-on clock
-consumer to the DTB so the shared flash clock stays enabled when the
-SPI1 driver releases it. Build `CONFIG_REGULATOR_FIXED_VOLTAGE` into the
-kernel for this consumer. As a module it loads after Linux disables
-unused clocks, and EFI variable writes fail until it binds. An OS loader that replaces the DTB must preserve both
-the SPI0 reservation and its clock consumer.
+The package in `dist/sg2044/DEBUG/` includes `normal-spi.bin` for `SPI0` and a
+64 MiB `recovery-sd.img` for microSD. Use `TARGET=RELEASE` for a release build.
+See [INSTALL.txt](INSTALL.txt) for flashing instructions.
