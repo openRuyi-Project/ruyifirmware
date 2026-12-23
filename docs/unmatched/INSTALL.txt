@@ -1,139 +1,137 @@
-HiFive Unmatched: JTAG installation and recovery
-================================================
+HiFive Unmatched: JTAG Installation and RAM Recovery
+====================================================
 
-Use one complete DEBUG or RELEASE package. Run the commands below from
-its extracted directory. The firmware boots through coreboot, OpenSBI
-and EDK2.
+Run all commands below from a single extracted RELEASE or DEBUG package
+directory. Do not mix firmware images or OpenOCD scripts across builds. The
+firmware boots through coreboot, OpenSBI, and EDK2.
 
-Connect the board
------------------
 
-Connect a data cable from the host to the board's micro-USB Console port.
-The onboard FT2232 provides two interfaces:
+1. Connect the board and host tools
+-----------------------------------
 
-  Interface 0 / channel A   JTAG for OpenOCD
-  Interface 1 / channel B   UART for the serial terminal
+Power the Unmatched from its ATX power supply, because the micro-USB port
+powers only the onboard debug bridge. Connect a micro-USB data cable from
+the board's Console port to your Linux host.
 
-Power the board from its ATX supply. The USB cable powers only the debug
-interface. Check that the host detects the FT2232:
+The onboard FT2232 (0403:6010) provides two interfaces:
+
+  Interface 0 (channel A)    JTAG (used by OpenOCD)
+  Interface 1 (channel B)    UART serial console (if01 in /dev/serial/by-id/)
+
+Verify that the Linux host detects both interfaces:
 
   lsusb -d 0403:6010
   ls -l /dev/serial/by-id/
 
-Open the serial device whose name contains if01. Set 115200 baud, 8 data
-bits, no parity, 1 stop bit and no flow control. EDK2 uses TTYTERM with
-xterm-compatible key sequences.
+Open the serial device containing if01 at 115200 baud, 8N1, no flow control
+in an xterm-compatible terminal (EDK2 TTYTERM). The serial terminal can
+stay open while OpenOCD runs on channel A.
 
-Use OpenOCD 0.12.0 or later with FTDI, RISC-V and fespi support.
-Debian 13 provides a suitable package: apt install openocd.
-Use openocd.cfg and all Tcl scripts from the same firmware package.
-The scripts control each hart directly and do not require smp commands.
-The loaders keep the configured adapter speed. To select 5 MHz,
-add -c 'adapter speed 5000' after -f openocd.cfg.
-Run only one OpenOCD process at a time. The serial terminal
-can stay open on interface 1. If USB access is denied, run OpenOCD with
-sudo or configure host USB permissions.
+Install OpenOCD 0.12.0 or later with FTDI, RISC-V, and fespi flash support
+(on Debian 13, install openocd with apt). Run only one OpenOCD process at a
+time, and use sudo or configure host USB permissions if device access is
+denied. The packaged Tcl scripts control each hart directly without smp
+commands. Once the default JTAG clock works reliably, you can add -c
+'adapter speed 5000' after -f openocd.cfg to run at 5 MHz.
 
-Set the boot switches
----------------------
 
-Disconnect board power before changing the switches. Set MSEL[3:0] to
-0110 for SPI boot:
+2. Check the MSEL boot switches
+-------------------------------
+
+Disconnect board power before changing DIP switches. Set MSEL[3:0] to 0110
+for SPI boot (check the board labels and SiFive's manual for your board
+revision, and leave RTCSEL and other straps unchanged):
 
   Bit       MSEL3   MSEL2   MSEL1   MSEL0
   Value     0       1       1       0
   Switch    OFF     ON      ON      OFF
 
-Use the MSEL labels and the SiFive guide for the board revision to locate
-the switches. Leave RTCSEL and other straps unchanged. Reconnect power.
-JTAG remains available when SPI is empty or contains an invalid image.
+Reconnect power. JTAG remains available in 0110 mode even when SPI flash is
+blank or holds an invalid image.
 
-Verify the package
-------------------
+
+3. Verify the release archive
+-----------------------------
+
+Check all package checksums before flashing:
 
   sha256sum -c SHA256SUMS
 
-Stop if a checksum fails. Use these files for the operations below:
+Stop if any checksum fails. The archive contains these files:
 
-  normal-spi.bin          8 MiB firmware image for SPI programming
-  recovery-bootblock.bin  First stage for JTAG RAM recovery
-  recovery-jtag.rom       Firmware image for JTAG RAM recovery
-  openocd.cfg             Board and flash configuration
-  prepare-ddr.tcl         Shared DDR initialization
-  load-ram.tcl            RAM recovery script
-  flash-spi.tcl           SPI programming script
-  recovery-addresses.tcl  Build-specific DDR checkpoint
+  normal-spi.bin          8 MiB firmware image for permanent SPI flashing
+  recovery-bootblock.bin  First-stage SRAM loader for JTAG recovery
+  recovery-jtag.rom       DRAM firmware image for JTAG RAM recovery (do not flash to SPI)
+  openocd.cfg             Board and flash controller configuration
+  prepare-ddr.tcl         Shared DDR initialization script
+  flash-spi.tcl           JTAG SPI programming script
+  load-ram.tcl            JTAG RAM boot script
+  recovery-addresses.tcl  Build-specific DDR checkpoint addresses
 
-The recovery files must come from the same package. Do not program
-recovery-jtag.rom into SPI.
 
-To install firmware permanently, follow the SPI programming steps.
-To test it in RAM, skip to Load firmware into RAM through JTAG.
+4. Program SPI NOR permanently over JTAG
+----------------------------------------
 
-Select the initial emulation setting
-------------------------------------
+Programming over JTAG replaces the first 8 MiB of the 32 MiB IS25WP256D SPI
+flash, including the Platform Settings records. UEFI variables and saved
+boot entries sit above 8 MiB and remain intact.
 
-The packaged image enables UEFI driver emulation. To create a copy with
-emulation disabled, run:
-
-  python3 settings.py normal-spi.bin --default-emulation disabled --output-dir noemu
-
-Verify the copy:
-
-  (cd noemu && sha256sum -c SHA256SUMS)
-
-Use noemu/normal-spi.bin in both the write and verify commands below.
-The tool changes only the platform setting in the copy.
-
-After installation, use Platform Settings to change emulation. Save the
-setting and restart. Restore Defaults reloads the stored defaults and
-discards pending edits. Optional UEFI overrides still take priority.
-See the Platform defaults link in README.md for details.
-
-Program SPI through JTAG
-------------------------
-
-This procedure replaces the first 8 MiB of SPI, including platform
-settings. UEFI variables remain at their existing location outside the
-image. Saved boot entries are preserved.
-
-Program the image from the extracted package directory:
+From the extracted package directory, run:
 
   openocd -f openocd.cfg -c 'set fu740_image_dir [pwd]' \
     -f flash-spi.tcl -c shutdown
 
-The script loads the recovery bootblock and waits for DDR initialization.
-It programs the first 8 MiB of SPI from a DRAM work area on hart 1.
-It verifies the image before restarting the board. The flash is an
-IS25WP256D with a size of 32 MiB. UEFI variables outside the image remain
-unchanged.
+The script loads recovery-bootblock.bin to initialize DDR, writes and
+verifies the first 8 MiB of SPI from a DRAM work area on hart 1, and resets
+the board. Keep power connected until OpenOCD prints "Complete SPI image
+verified". If OpenOCD reports an error, rerun this command before
+rebooting. This command also recovers a damaged SPI image.
 
-Wait for Complete SPI image verified. Keep power connected until the
-script finishes. If OpenOCD reports an error, rerun this procedure before
-restarting. The procedure also works when the installed image is damaged.
+With MSEL[3:0] set to 0110, the board boots into UEFI. Press F2 for
+Firmware Setup or F12 for Boot Manager (RELEASE prints fewer serial
+messages than DEBUG).
 
-With MSEL[3:0]=0110, the board starts the programmed firmware. Press F2
-for Setup or F12 for the boot menu. RELEASE prints fewer messages than
-DEBUG.
 
-Load firmware into RAM through JTAG
------------------------------------
+5. Alternative: Boot firmware in RAM without modifying SPI
+----------------------------------------------------------
 
-Use this procedure to test firmware without replacing the SPI image:
+To test firmware in DRAM without replacing the installed SPI image, run:
 
   openocd -f openocd.cfg \
     -c 'set fu740_image_dir .' \
     -f load-ram.tcl -c shutdown
 
-The script resets the CPUs, loads coreboot into on-chip SRAM and waits
-for DDR initialization. It then loads and verifies recovery-jtag.rom in
-DRAM and starts EDK2. Confirm that the UEFI menu or prompt appears on the
-serial console.
+OpenOCD resets the CPUs, runs coreboot in on-chip SRAM to initialize DDR,
+loads and verifies recovery-jtag.rom in DRAM, and starts EDK2. Confirm that
+the UEFI prompt appears on the serial console.
 
-A subsequent reset discards the RAM image and attempts to boot from SPI.
-SPI must contain a valid image for that boot to succeed. RAM recovery
-uses the same persistent platform settings and UEFI variable store.
-Changes saved through Setup therefore persist after a reset.
+A subsequent reset discards the RAM image and boots whatever image is in
+SPI. RAM recovery still uses the persistent Platform Settings and UEFI
+variable store in SPI, so changes saved in Setup persist across resets.
+
+
+Optional: Pre-configure driver emulation before flashing
+--------------------------------------------------------
+
+Packaged images enable UEFI driver emulation by default. To create a copy
+of normal-spi.bin with emulation disabled before flashing, run:
+
+  python3 settings.py normal-spi.bin --default-emulation disabled --output-dir noemu
+  (cd noemu && sha256sum -c SHA256SUMS)
+
+Only the Platform Settings records change in noemu/normal-spi.bin. To flash
+that copy over JTAG in Step 4, copy the three recovery helper files into
+noemu/ so flash-spi.tcl finds a complete directory, then set
+fu740_image_dir to noemu:
+
+  cp recovery-addresses.tcl prepare-ddr.tcl recovery-bootblock.bin noemu/
+  openocd -f openocd.cfg -c 'set fu740_image_dir noemu' \
+    -f flash-spi.tcl -c shutdown
+
+Once installed, you can change emulation under Platform Settings in Setup
+(see the Platform defaults link in README.md for Restore Defaults and UEFI
+variable override rules).
+
 
 References
 ----------
