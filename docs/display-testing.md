@@ -1,16 +1,17 @@
-# MS2130 capture cards
+# MS2130 Capture Card Sample Results
 
-These two MS2130 cards gave different results. Both report USB ID
-`345f:2130`.
+Two MS2130 HDMI-to-USB capture cards gave different results during UEFI display
+testing. Both units report USB VID:PID `345f:2130`.
 
-| USB name | Result |
+| Reported USB product string | Recorded result |
 | --- | --- |
-| UltraSemi USB3 Video | No pass |
-| MACROSILICON USB3.0 UHD | Pass |
+| `UltraSemi USB3 Video` | No pass |
+| `MACROSILICON USB3.0 UHD` | Pass |
 
-The MACROSILICON card worked with HiFive Unmatched and an RX550 Baffin
-(`1002:67ff`) on 2026-11-13. Capture was kept running during the test.
+The `MACROSILICON USB3.0 UHD` card passed on 2026-11-13 with a HiFive Unmatched
+and a Radeon RX 550 Baffin (`1002:67ff`). Video capture stayed active
+throughout the boot test.
 
-The result can change with the card's firmware. We did not record the
-firmware versions, so another card with the same name or USB ID may behave
-differently.
+Results can change with a capture card's internal firmware. These two samples
+did not have their internal firmware versions recorded, so another unit with
+the same USB ID or product string may behave differently.

@@ -1,40 +1,42 @@
-# Linux graphics
+# Linux Graphics and Known Issues
 
-Use the native Linux driver for the installed GPU, such as `amdgpu` for
-the Radeon RX 550. Leave the EFI framebuffer drivers `efifb`
-(`CONFIG_FB_EFI`) and `efidrm` (`CONFIG_DRM_EFIDRM`) disabled in the
-Linux kernel configuration. For a live image, include the GPU driver
-and modules built for that kernel.
+Use the native Linux kernel driver for your installed GPU, such as `amdgpu` on
+a Radeon RX 550. Leave the generic EFI framebuffer drivers `efifb`
+(`CONFIG_FB_EFI`) and `efidrm` (`CONFIG_DRM_EFIDRM`) disabled in the Linux
+kernel configuration. When building a live or installer image, include the
+native GPU driver together with the kernel modules and firmware built for that
+kernel.
 
-## PCIe framebuffer conflict
+## PCIe host bridge conflict with `sysfb`
 
-This issue is present in Linux 7.3.3 and 7.4-rc1. It affects K3 and
-HiFive Unmatched when `sysfb` reserves a firmware framebuffer inside a
-PCIe host bridge window.
-The host bridge can then fail to initialize with error -12 and a message such as:
+On Linux 7.3.3 and 7.4-rc1, `sysfb` conflicts with PCIe host bridges on
+SpacemiT K3 and HiFive Unmatched when the UEFI framebuffer sits inside a PCIe
+host bridge MMIO window. `sysfb` reserves the `BOOTFB` region before the PCIe
+host bridge claims its window. The bridge probe can then fail with `-ENOMEM`
+(`error -12`):
 
 ```text
 resource collision: ... conflicts with BOOTFB ...
 ```
 
-Devices behind the affected PCIe bridge are then unavailable to Linux.
-
-See the [proposed sysfb fix][sysfb-fix].
+PCIe devices behind the affected bridge are then unavailable in Linux. See the
+[proposed upstream fix on lore.kernel.org][sysfb-fix].
 
 ### Workaround
 
-Add this parameter to the Linux command line:
+Add this parameter to the Linux kernel command line:
 
 ```text
 initcall_blacklist=sysfb_init
 ```
 
-In GRUB, press `e`, append the parameter to the `linux` line, then press
-`Ctrl-x` to boot. This change applies only to that boot. To keep it, add the
-parameter through the distribution's boot-loader configuration.
+For a single boot in GRUB, press `e` on the boot entry. Append
+`initcall_blacklist=sysfb_init` to the `linux` line and press `Ctrl-x` to boot.
+To keep the setting across reboots, add the parameter to your distribution's
+bootloader configuration (such as `/etc/default/grub`).
 
-The parameter prevents Linux from registering the firmware framebuffer.
-UEFI graphics remain available before Linux starts. Linux graphics require
-a native graphics driver.
+This parameter prevents Linux from registering the firmware framebuffer at
+handoff. UEFI graphics remain available before Linux starts, while Linux
+display output requires a native graphics driver.
 
 [sysfb-fix]: https://lore.kernel.org/all/20261107-sysfb-dt-pci-efifb-v1-1-86d6c598671a@iscas.ac.cn/

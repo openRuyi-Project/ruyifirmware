@@ -1,105 +1,133 @@
-# Platform defaults
+# Platform Settings and Defaults
 
-Open **Firmware Setup** from the F12 boot menu, then select
-**Platform Settings** to change UEFI driver emulation, PXE or HTTP Boot.
-Save changes and restart to apply them.
-An existing valid UEFI override still takes priority over saved defaults.
+Press **F2** at boot (or select **Firmware Setup** in **Boot Manager** via
+**F12**) to enter **Firmware Setup**. Open **Platform Settings**, adjust the
+options for your board, save your changes, and reboot to apply them.
 
-Programs can supply optional UEFI variable overrides. Setup reports when
-an override is present. Select Clear UEFI overrides and restart to use
-the stored defaults. Restore Defaults reloads the stored values and
-cancels pending edits.
-
-K3, Unmatched, P550, Megrez and StarPro64 store defaults in two SPI
-records. They can save defaults even without nonvolatile UEFI variables.
-
-D560 stores defaults in the `PlatformDefaults` UEFI variable on die 0
-SPI (`spi0`). Firmware Update preserves this variable.
-
-SG2042 and SG2044 store defaults in the `PlatformDefaults` UEFI variable.
-Firmware Update preserves the `ruyi-vars` partition on SPI1 for SG2042
-and on SPI0 for SG2044. With RAM-backed variables, changes last until reset.
-On SG2044, **Platform Settings** also offers RVA23U64 emulation and Large BAR.
-
-CPU mode and DDR ECC appear on boards that support them. Save and
-restart to apply a change. On P550, Linux can select up to 1.6 GHz by
-default. CPU mode raises the limit to 1.8 GHz. Both rates require a
-0.9 V CPU supply.
-
-## Build options
-
-`X64EMU_ENABLE` controls whether the firmware includes the MultiArch
-UEFI driver emulator and AMD ARM64 GOP. All boards default to
-`X64EMU_ENABLE=TRUE` and `EMULATION_ENABLE=TRUE`.
-
-| Build options | Initial UEFI driver emulation | Setup option |
+| Setting | Default | Availability and behavior |
 | --- | --- | --- |
-| `X64EMU_ENABLE=TRUE EMULATION_ENABLE=TRUE` | Enabled | Available |
-| `X64EMU_ENABLE=TRUE EMULATION_ENABLE=FALSE` | Disabled | Available |
-| `X64EMU_ENABLE=FALSE` | Disabled | Hidden |
+| UEFI driver emulation | Enabled | All boards built with `X64EMU_ENABLE=TRUE` |
+| PXE Boot | Disabled | All boards |
+| HTTP Boot | Disabled | All boards (`http://` URLs only) |
+| CPU mode | Board-specific | K3 cluster selection, or P550 1.8 GHz Linux limit (up from 1.6 GHz) |
+| DDR ECC | Disabled | Supported EIC7700 boards |
+| RVA23U64 emulation | Disabled | K1 and SG2044 |
+| Large BAR | Disabled | SG2044 |
 
-Existing saved settings and UEFI overrides still apply when the
-emulator is present. With `EMULATION_ENABLE=FALSE` alone, every board
-includes the emulator with emulation initially disabled.
+Inside Setup, **Restore Defaults** reloads the stored values and discards
+unsaved edits.
 
-Use `make BOARD=eic7700 package` to build one UEFI image for P550,
-Megrez and StarPro64. Set emulation options on that command so all three
-packages use the options that produced the shared image.
+## UEFI variable overrides
 
-## Configure an installation image
+External programs can write optional UEFI variables that override stored
+platform defaults. A valid override takes priority over values saved in Setup.
+Setup indicates on screen when an override is active. Select **Clear UEFI
+overrides** and reboot to return to the stored defaults.
 
-On D560, SG2042 and SG2044, set the defaults in UEFI Setup. On the other
-boards, use the settings tool from the same release package as the image.
-To inspect its defaults, run:
+## Where settings are stored
+
+| Platform | Persistent settings location | Behavior on Firmware Update |
+| --- | --- | --- |
+| K1 (Banana Pi BPI-F3) | Two records in `eMMC boot0` | Preserved by Fastboot `firmware` when the Ruyi layout marker is valid |
+| K1 (Orange Pi RV2) | Two records in SPI NOR (above 4 MiB) | Preserved by Fastboot `firmware` and 4 MiB SPI updates |
+| K3, Unmatched, P550, Megrez, StarPro64 | Two records in SPI NOR | Preserved by Firmware Update and Fastboot `firmware` |
+| D560 | `PlatformDefaults` UEFI variable on die 0 SPI (`spi0`) | Preserved by Firmware Update and Fastboot `firmware` |
+| SG2042 | `PlatformDefaults` UEFI variable in `ruyi-vars` on `SPI1` | Preserved by Firmware Update (reset by Pisces OpenBMC install) |
+| SG2044 | `PlatformDefaults` UEFI variable in `ruyi-vars` on `SPI0` | Preserved by Firmware Update |
+
+K3, Unmatched, P550, Megrez, StarPro64, and K1 (`eMMC boot0` on BPI-F3) keep
+their settings even without nonvolatile runtime UEFI variables. On K1 microSD
+recovery, Platform Settings are read-only. On SG2042 and SG2044, changes last
+only until the next reboot whenever UEFI falls back to RAM-backed variables.
+
+## Pre-configuring an installation image
+
+K1, D560, SG2042, and SG2044 do not use offline image editing. Boot the
+installed firmware on those boards and configure defaults in Setup.
+
+On K3, Unmatched, P550, Megrez, and StarPro64, use `settings.py` from the same
+release package as `normal-spi.bin` to inspect or change initial defaults
+before flashing.
+
+To inspect an image's current defaults:
 
 ```sh
 python3 settings.py normal-spi.bin
 ```
 
-To create a copy with all three defaults disabled, run:
+To write a copy with driver emulation, PXE, and HTTP Boot disabled by default:
 
 ```sh
-python3 settings.py normal-spi.bin --default-emulation disabled \
-  --default-pxe disabled --default-http disabled --output-dir configured
+python3 settings.py normal-spi.bin \
+  --default-emulation disabled \
+  --default-pxe disabled \
+  --default-http disabled \
+  --output-dir configured
 ```
 
-The command writes the configured image and its SHA256SUMS file. It leaves
-the input image unchanged. Options that you omit keep their existing
-default value.
+`settings.py` leaves the input image unchanged. It writes the modified image
+and a matching `SHA256SUMS` file into `configured/`. Omitted flags keep their
+existing defaults.
 
-## First installation
+## First installation and later updates
 
-On SG2042 and SG2044, boot the recovery SD card and install the SPI image
-through Firmware Update. On Pioneer, follow the kernel upgrade instructions
-in the package before booting the card. Start the installed firmware before
-saving persistent defaults.
+Always use scripts, recovery loaders, and firmware images from the same release
+package.
 
-On the five boards listed below, reflash once when moving from the old
-platform record format. Use the installation guide for your board.
+### First installation or layout migration
 
-- [K3](k3/INSTALL.txt): use BootROM recovery, then `fastboot flash spi0`.
-- [Megrez](megrez/INSTALL.txt): start UEFI from the USB recovery disk,
-  then write the image to SPI with Firmware Update or USB Fastboot.
-- [StarPro64](starpro64/INSTALL.txt): start UEFI through USB recovery,
-  then install the image with Firmware Update.
-- [Unmatched](unmatched/INSTALL.txt): program the image through JTAG.
-- [P550](p550/INSTALL.txt): use UART/JTAG recovery, then Firmware Update.
-  The updater installs the image defaults when no valid records exist.
+On SG2042 (single-socket) and SG2044, boot from the recovery microSD card and
+install the SPI image through **Firmware Update** in Setup. On Milk-V Pioneer,
+complete the kernel upgrade noted in the package guide before booting the card.
+Boot into the installed SPI firmware before saving persistent defaults.
 
-Keep tools and firmware from one package. Network boot is disabled by
-default.
+On the five boards below, reflash once using the board guide when installing
+Ruyi Firmware for the first time or migrating from an older record format:
 
-Unmatched retains UEFI variables outside the installation image. Clear
-UEFI overrides in Setup if you want to use the installed defaults.
+| Board | First-time installation procedure |
+| --- | --- |
+| [K3](k3/INSTALL.txt) | Enter BootROM USB recovery, then run `fastboot flash spi0`. |
+| [Megrez](megrez/INSTALL.txt) | Start UEFI from USB recovery, then write SPI with Firmware Update or USB Fastboot. |
+| [StarPro64](starpro64/INSTALL.txt) | Start UEFI from USB recovery, then install with Firmware Update. |
+| [Unmatched](unmatched/INSTALL.txt) | Program SPI over JTAG. Clear any old UEFI overrides in Setup afterwards to use the new defaults. |
+| [P550](p550/INSTALL.txt) | Start UEFI via UART and JTAG recovery, then run Firmware Update (which seeds image defaults when no valid records exist). |
 
-## Later updates
+### Routine updates
 
-Normal Firmware Update and Fastboot firmware updates preserve valid
-defaults already stored on the board. Changing the defaults in an update
-image does not replace them. Change installed defaults in Setup, or use
-a program that calls the platform settings protocol.
+Routine updates through **Firmware Update** in Setup or `fastboot flash
+firmware` preserve valid platform defaults, CPU mode, and DDR ECC already
+stored on the board. On K3, the next boot regenerates the DDR training cache.
 
-On D560, select `firmware.bin` in Firmware Update. On other boards,
-select `normal-spi.bin`. Keep the matching SHA256SUMS in the same directory. It checks the image before writing and
-verifies the written data. CPU settings and ECC selections are retained
-when valid. DDR training caches are regenerated after a K3 firmware update.
+Because updates keep stored settings, editing an update image with
+`settings.py` does not replace values already saved on the board. Change
+installed defaults in Setup or through a tool that calls the platform settings
+protocol.
+
+On boards that support **Firmware Update** in Setup, place `firmware.bin` (on
+D560) or `normal-spi.bin` (on single-flash SPI boards) in one directory on a
+FAT volume together with its matching `SHA256SUMS` file. (K1 and dual-socket
+SG2042 Pisces update through Fastboot or OpenBMC instead.) The updater checks
+the SHA-256 digest before writing and reads back flash afterwards to verify the
+data.
+
+## Build options
+
+`X64EMU_ENABLE` controls whether the firmware build includes the MultiArch UEFI
+driver emulator and the bundled AMD ARM64 GOP (`TRUE` by default on all
+boards). `EMULATION_ENABLE` sets the initial runtime state (`TRUE` by default
+in both `RELEASE` and `DEBUG` builds) while keeping the emulator available in
+Setup when set to `FALSE` alone.
+
+| Build flags | Initial emulation state | Option in Setup |
+| --- | --- | --- |
+| `X64EMU_ENABLE=TRUE EMULATION_ENABLE=TRUE` (default) | Enabled | Available |
+| `X64EMU_ENABLE=TRUE EMULATION_ENABLE=FALSE` | Disabled | Available |
+| `X64EMU_ENABLE=FALSE` | Disabled | Hidden |
+
+Saved settings and UEFI variable overrides still take priority whenever the
+emulator is compiled in.
+
+When building P550, Megrez, and StarPro64 together with
+`make BOARD=eic7700 package`, pass `X64EMU_ENABLE` and `EMULATION_ENABLE` on
+that command. All three packages share one UEFI payload and require matching
+build metadata.
