@@ -72,7 +72,7 @@ class FirmwareVersionTests(unittest.TestCase):
 
     def test_source_info_without_a_firmware_build(self):
         root = Path(__file__).resolve().parents[2]
-        for name in ('Makefile', 'rules.mk', 'scripts/edk2-version.py',
+        for name in ('Makefile', 'rules.mk', 'scripts/firmware-components.py',
                      'platforms/eic7700.mk', 'platforms/d560.mk', 'platforms/d560/build.mk'):
             target = self.repo / name
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -82,6 +82,12 @@ class FirmwareVersionTests(unittest.TestCase):
             (self.repo / 'src' / name).mkdir(parents=True)
         self.git('clone', '-q', '--local', '.', 'src/edk2')
         self.git('-C', 'src/edk2', 'tag', 'edk2-stable202611')
+        self.git('clone', '-q', '--local', '.', 'src/coreboot')
+        self.git('-C', 'src/coreboot', 'tag', '26.12')
+        self.git('-C', 'src/coreboot', 'tag', '20261224')
+        header = self.repo / 'src/opensbi/include/sbi/sbi_version.h'
+        header.parent.mkdir(parents=True)
+        header.write_text('#define OPENSBI_VERSION_MAJOR 1\n#define OPENSBI_VERSION_MINOR 9\n')
         options = self.repo / 'build/d560/RELEASE/build-options.txt'
         for version in ('', 'Local build'):
             subprocess.run(['make', '-s', 'BOARD=d560', 'CROSS_COMPILE=', 'source-info'],
@@ -89,6 +95,15 @@ class FirmwareVersionTests(unittest.TestCase):
             lines = options.read_text().splitlines()
             self.assertIn('FIRMWARE_VER=' + (version or self.version()), lines)
             self.assertIn('EDK2_VERSION=EDK II stable202611', lines)
+            self.assertIn('FIRMWARE_COMPONENTS=EDK2 202611 / coreboot 26.12 / OpenSBI 1.9', lines)
+
+        self.git('-C', 'src/coreboot', 'tag', '-d', '26.12')
+        coreboot = self.git('-C', 'src/coreboot', 'rev-parse', '--short=12', 'HEAD')
+        header.write_text('#define OPENSBI_VERSION_MAJOR 1\n#define OPENSBI_VERSION_MINOR 10\n')
+        components = self.script.with_name('firmware-components.py')
+        lines = subprocess.check_output([sys.executable, components, self.repo / 'src'],
+                                        env=self.env, text=True).splitlines()
+        self.assertIn(f'FIRMWARE_COMPONENTS=EDK2 202611 / coreboot {coreboot} / OpenSBI 1.10', lines)
 
     def test_override(self):
         self.git('tag', '20261224')

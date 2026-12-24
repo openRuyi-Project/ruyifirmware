@@ -175,16 +175,14 @@ endif
 
 export FIRMWARE_VER
 
-.PHONY: prepare-edk2-version
-prepare-edk2-version:
-	if [[ -z "$${FIRMWARE_VER:-}" ]]; then
-	  $(PYTHON) "$(ROOT)/scripts/edk2-version.py" --fetch "$(SOURCES)/edk2"
-	fi
+.PHONY: prepare-versions
+prepare-versions:
+	$(PYTHON) "$(ROOT)/scripts/firmware-components.py" --fetch "$(SOURCES)"
 
 prepare:
 	git -C "$(ROOT)" submodule sync --recursive
 	git -C "$(ROOT)" submodule update --init --recursive --depth 1 --jobs $(JOBS)
-	$(MAKE) prepare-edk2-version
+	$(MAKE) prepare-versions
 
 .PHONY: multiarch
 EMULATION_DEFAULT := $(if $(filter TRUE,$(X64EMU_ENABLE)),$(EMULATION_ENABLE),FALSE)
@@ -213,8 +211,8 @@ edk2-normal source-info: firmware-version
 firmware-version:
 	mkdir -p "$(EDK_WORK)"
 	FIRMWARE_VER=$$($(PYTHON) "$(ROOT)/scripts/firmware-version.py")
-	EDK2_VERSION=$$($(PYTHON) "$(ROOT)/scripts/edk2-version.py" "$(SOURCES)/edk2")
-	printf '%s\n' "FIRMWARE_VER=$$FIRMWARE_VER" "EDK2_VERSION=$$EDK2_VERSION" > "$(EDK_WORK)/version.txt"
+	printf '%s\n' "FIRMWARE_VER=$$FIRMWARE_VER" > "$(EDK_WORK)/version.txt"
+	$(PYTHON) "$(ROOT)/scripts/firmware-components.py" "$(SOURCES)" >> "$(EDK_WORK)/version.txt"
 
 edk2-normal: $(if $(filter TRUE,$(X64EMU_ENABLE)),multiarch)
 	mkdir -p "$(EDK_WORK)/Conf" "$(EDK_WORK)/X64EmulatorBin"

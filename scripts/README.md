@@ -54,11 +54,15 @@ SMBIOS Type 0 uses the calendar date in the release tag. If the tag is
 absent or has an invalid date, SMBIOS uses the UTC date of the EDK II
 build.
 
-The package records the display string as `FIRMWARE_VER` and the EDK II
-base as `EDK2_VERSION` in `build-options.txt`. Run `make prepare` without
-a `FIRMWARE_VER` override to fetch the upstream EDK II stable tag. If
-the tag is unavailable, the base identifies the EDK II commit.
+The package records the firmware version as `FIRMWARE_VER` and the
+component versions as `FIRMWARE_COMPONENTS` in `build-options.txt`.
+It also records the EDK II base as `EDK2_VERSION`.
 
-Set `FIRMWARE_VER` to override the full display string, for example
+Run `make prepare` to fetch the EDK II and coreboot release tags.
+If either checkout has no matching tag, the build uses its commit ID.
+The build reads the OpenSBI version from `include/sbi/sbi_version.h`.
+
+Set `FIRMWARE_VER` to override only the firmware version. The component
+versions stay the same. For example, run
 `make BOARD=p550 FIRMWARE_VER="Ruyi test" package`. Use up to 40 printable
 ASCII characters to fit the Fastboot `getvar all` response.
