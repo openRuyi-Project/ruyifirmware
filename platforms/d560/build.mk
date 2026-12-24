@@ -33,7 +33,7 @@ source-info:
 	git -C "$(ROOT)" submodule status --recursive > "$(BUILD)/submodules.txt"
 	$(CROSS_COMPILE)gcc --version > "$(BUILD)/toolchain.txt"
 	printf '%s\n' "BOARD=$(PACKAGE_BOARD)" "TARGET=$(TARGET)" "RISCV_ISA=$(RISCV_ISA)" > "$(BUILD)/build-options.txt"
-	$(record_emulation_options)
+	$(record_build_options)
 
 verify: all
 	$(PYTHON) "$(D560_IMAGE)" verify "$(D560_ESWIN_DIR)" "$(BUILD)" --d2d-dir "$(abspath $(D560_D2D_DIR))"

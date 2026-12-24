@@ -36,9 +36,25 @@ This starts the build and prerelease workflow.
 
 ## Firmware version
 
-`make prepare` fetches the nearest upstream EDK II stable tag on the
-checked-out fork's first-parent history. Firmware builds use the local
-EDK II checkout. If stable tag metadata is unavailable, they display
-the EDK II commit ID. Set `FIRMWARE_VER` to override the full display
-string, for example `make BOARD=p550 FIRMWARE_VER="Ruyi test" package`.
-Setup and SMBIOS use the same value.
+Firmware Setup, SMBIOS Type 0 and Fastboot `getvar version-bootloader`
+use the same RuyiFirmware version. The value in parentheses contains
+the first 12 hexadecimal digits of the main repository commit ID.
+
+| Build | Display example |
+| --- | --- |
+| Release tag on the current commit | `RuyiFirmware 20261224 (0f4f5f0cf7b3)` |
+| No release tag on the current commit | `RuyiFirmware dev (7d6da3a119a0)` |
+
+Use release tags in the form `YYYYMMDD`, optionally followed by a dot or
+hyphen and up to three digits. A tag build in GitHub Actions uses the
+triggering tag. Local builds select the highest version-sorted release
+tag on the current commit. An earlier release tag does not carry over.
+
+The package records the display string as `FIRMWARE_VER` and the EDK II
+base as `EDK2_VERSION` in `build-options.txt`. Run `make prepare` without
+a `FIRMWARE_VER` override to fetch the upstream EDK II stable tag. If
+the tag is unavailable, the base identifies the EDK II commit.
+
+Set `FIRMWARE_VER` to override the full display string, for example
+`make BOARD=p550 FIRMWARE_VER="Ruyi test" package`. Use up to 40 printable
+ASCII characters to fit the Fastboot `getvar all` response.

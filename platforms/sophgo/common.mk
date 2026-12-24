@@ -73,7 +73,7 @@ source-info: sophgo-boot-firmware
 	$(CROSS_COMPILE)gcc --version > "$(BUILD)/toolchain.txt"
 	printf 'BOARD=%s\nTARGET=%s\nCOREBOOT_LOGLEVEL=%s\nOPENSBI_FW_OPTIONS=%s\n' \
 	  "$(BOARD)" "$(TARGET)" "$(COREBOOT_LOGLEVEL)" "$(SBI_FW_OPTIONS)" > "$(BUILD)/build-options.txt"
-	$(record_emulation_options)
+	$(record_build_options)
 
 verify: all
 	$(PYTHON) "$(ROOT)/platforms/sophgo/verify.py" "$(BUILD)" "$(SOPHGO_BOOT_FIRMWARE)" "$(SBI_FIRMWARE)" --board $(PACKAGE_BOARD) $(SOPHGO_VERIFY_FLAGS)

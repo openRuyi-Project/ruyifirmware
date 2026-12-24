@@ -130,8 +130,10 @@ source-info:
 	printf '%s\n' "BOARD=$(BOARD)" "TARGET=$(TARGET)" "COREBOOT_LOGLEVEL=$(COREBOOT_LOGLEVEL)" \
 	  "OPENSBI_FW_OPTIONS=$(SBI_FW_OPTIONS)" "EDK2_DEBUG_PRINT_ERROR_LEVEL=$(DEBUG_PRINT_ERROR_LEVEL)" \
 	  "PXE_BOOT_INCLUDED=TRUE" "HTTP_BOOT_INCLUDED=TRUE" "OPENSBI_RISCV_ISA=$(RISCV_ISA)" > "$(BUILD)/build-options.txt"
-	$(record_emulation_options)
-	sed -n 's/^CONFIG_RISCV_ARCH=/COREBOOT_RISCV_ISA=/p' "$(BUILD)/coreboot-normal.config" >> "$(BUILD)/build-options.txt"
+	$(record_build_options)
+	if [[ -f "$(BUILD)/coreboot-normal.config" ]]; then
+	  sed -n 's/^CONFIG_RISCV_ARCH=/COREBOOT_RISCV_ISA=/p' "$(BUILD)/coreboot-normal.config" >> "$(BUILD)/build-options.txt"
+	fi
 
 verify: all check-settings-abi
 	$(PYTHON) "$(ROOT)/scripts/verify-images.py" "$(BUILD)" --images $(IMAGE_FILES) $(VERIFY_INPUTS) \
@@ -187,7 +189,8 @@ prepare:
 .PHONY: multiarch
 EMULATION_DEFAULT := $(if $(filter TRUE,$(X64EMU_ENABLE)),$(EMULATION_ENABLE),FALSE)
 
-define record_emulation_options
+define record_build_options
+cat "$(EDK_WORK)/version.txt" >> "$(BUILD)/build-options.txt"
 printf '%s\n' "X64EMU_ENABLE=$(X64EMU_ENABLE)" "EMULATION_ENABLE=$(EMULATION_DEFAULT)" >> "$(BUILD)/build-options.txt"
 if [[ "$(X64EMU_ENABLE)" == TRUE ]]; then
   printf '%s\n' "MAU_SUPPORTS_AARCH64_BINS=YES" "EMULATOR_RISCV_ISA=$(RISCV_ISA)" >> "$(BUILD)/build-options.txt"
@@ -203,6 +206,16 @@ ifneq ($(EIC7700_SHARED_BUILD),)
 edk2-normal:
 	mkdir -p "$(BUILD)"
 else
+# Generate once per invocation, including a standalone source-info run.
+# Shared EIC7700 packages use the version from the parent UEFI build.
+.PHONY: firmware-version
+edk2-normal source-info: firmware-version
+firmware-version:
+	mkdir -p "$(EDK_WORK)"
+	FIRMWARE_VER=$$($(PYTHON) "$(ROOT)/scripts/firmware-version.py")
+	EDK2_VERSION=$$($(PYTHON) "$(ROOT)/scripts/edk2-version.py" "$(SOURCES)/edk2")
+	printf '%s\n' "FIRMWARE_VER=$$FIRMWARE_VER" "EDK2_VERSION=$$EDK2_VERSION" > "$(EDK_WORK)/version.txt"
+
 edk2-normal: $(if $(filter TRUE,$(X64EMU_ENABLE)),multiarch)
 	mkdir -p "$(EDK_WORK)/Conf" "$(EDK_WORK)/X64EmulatorBin"
 	if [[ "$(X64EMU_ENABLE)" == TRUE ]]; then
@@ -218,9 +231,7 @@ edk2-normal: $(if $(filter TRUE,$(X64EMU_ENABLE)),multiarch)
 	set +u
 	source "$(SOURCES)/edk2/edksetup.sh"
 	set -u
-	if [[ -z "$${FIRMWARE_VER:-}" ]]; then
-	  FIRMWARE_VER=$$($(PYTHON) "$(ROOT)/scripts/edk2-version.py" "$(SOURCES)/edk2")
-	fi
+	FIRMWARE_VER=$$(sed -n 's/^FIRMWARE_VER=//p' "$(EDK_WORK)/version.txt")
 	build -a RISCV64 -p "$(EDK_DSC)" -t GCC -b $(TARGET) -n $(JOBS) \
 	  -D "FIRMWARE_VER=$$FIRMWARE_VER" -D X64EMU_ENABLE=$(X64EMU_ENABLE) -D EMULATION_ENABLE=$(EMULATION_DEFAULT) \
 	  -D DEBUG_PRINT_ERROR_LEVEL=$(DEBUG_PRINT_ERROR_LEVEL) $(EDK_EXTRA_FLAGS)
