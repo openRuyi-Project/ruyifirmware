@@ -50,6 +50,10 @@ hyphen and up to three digits. A tag build in GitHub Actions uses the
 triggering tag. Local builds select the highest version-sorted release
 tag on the current commit. An earlier release tag does not carry over.
 
+SMBIOS Type 0 uses the calendar date in the release tag. If the tag is
+absent or has an invalid date, SMBIOS uses the UTC date of the EDK II
+build.
+
 The package records the display string as `FIRMWARE_VER` and the EDK II
 base as `EDK2_VERSION` in `build-options.txt`. Run `make prepare` without
 a `FIRMWARE_VER` override to fetch the upstream EDK II stable tag. If

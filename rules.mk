@@ -232,7 +232,12 @@ edk2-normal: $(if $(filter TRUE,$(X64EMU_ENABLE)),multiarch)
 	source "$(SOURCES)/edk2/edksetup.sh"
 	set -u
 	FIRMWARE_VER=$$(sed -n 's/^FIRMWARE_VER=//p' "$(EDK_WORK)/version.txt")
-	build -a RISCV64 -p "$(EDK_DSC)" -t GCC -b $(TARGET) -n $(JOBS) \
+	release_date=$$($(PYTHON) "$(ROOT)/scripts/firmware-version.py" --release-date)
+	date_args=()
+	if [[ -n "$$release_date" ]]; then
+	  date_args=(-D "FIRMWARE_RELEASE_DATE=$$release_date")
+	fi
+	build -a RISCV64 "$${date_args[@]}" -p "$(EDK_DSC)" -t GCC -b $(TARGET) -n $(JOBS) \
 	  -D "FIRMWARE_VER=$$FIRMWARE_VER" -D X64EMU_ENABLE=$(X64EMU_ENABLE) -D EMULATION_ENABLE=$(EMULATION_DEFAULT) \
 	  -D DEBUG_PRINT_ERROR_LEVEL=$(DEBUG_PRINT_ERROR_LEVEL) $(EDK_EXTRA_FLAGS)
 endif

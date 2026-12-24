@@ -59,6 +59,17 @@ class FirmwareVersionTests(unittest.TestCase):
         env['GITHUB_SHA'] = '0' * 40
         self.check_version('20261224.2', **env)
 
+    def test_smbios_release_date(self):
+        def release_date():
+            return subprocess.check_output([sys.executable, self.script, '--release-date'],
+                                           env=self.env, text=True).strip()
+
+        self.assertEqual(release_date(), '')
+        self.git('tag', '20240229.2')
+        self.assertEqual(release_date(), '02/29/2024')
+        self.git('tag', '20260229')
+        self.assertEqual(release_date(), '')
+
     def test_source_info_without_a_firmware_build(self):
         root = Path(__file__).resolve().parents[2]
         for name in ('Makefile', 'rules.mk', 'scripts/edk2-version.py',
