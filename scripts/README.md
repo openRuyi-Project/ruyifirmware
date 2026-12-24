@@ -54,6 +54,10 @@ SMBIOS Type 0 uses the calendar date in the release tag. If the tag is
 absent or has an invalid date, SMBIOS uses the UTC date of the EDK II
 build.
 
+Setup shows the component versions directly below the firmware version.
+For example, the fourth line can display
+`EDK2 202611 / coreboot 26.12 / OpenSBI 1.9`.
+
 The package records the firmware version as `FIRMWARE_VER` and the
 component versions as `FIRMWARE_COMPONENTS` in `build-options.txt`.
 It also records the EDK II base as `EDK2_VERSION`.
