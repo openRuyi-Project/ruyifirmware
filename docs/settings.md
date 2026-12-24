@@ -28,8 +28,8 @@ overrides** and reboot to return to the stored defaults.
 
 | Platform | Persistent settings location | Behavior on Firmware Update |
 | --- | --- | --- |
-| K1 (Banana Pi BPI-F3) | Two records in `eMMC boot0` | Preserved by Fastboot `firmware` when the Ruyi layout marker is valid |
-| K1 (Orange Pi RV2) | Two records in SPI NOR (above 4 MiB) | Preserved by Fastboot `firmware` and 4 MiB SPI updates |
+| K1 (Banana Pi BPI-F3) | Two records in `eMMC boot0` | Preserved by Firmware Update and Fastboot `firmware` when the Ruyi layout marker is valid |
+| K1 (Orange Pi RV2) | Two records in SPI NOR (above 4 MiB) | Preserved by Firmware Update and Fastboot `firmware` |
 | K3, Unmatched, P550, Megrez, StarPro64 | Two records in SPI NOR | Preserved by Firmware Update and Fastboot `firmware` |
 | D560 | `PlatformDefaults` UEFI variable on die 0 SPI (`spi0`) | Preserved by Firmware Update and Fastboot `firmware` |
 | SG2042 | `PlatformDefaults` UEFI variable in `ruyi-vars` on `SPI1` | Preserved by Firmware Update (reset by Pisces OpenBMC install) |
@@ -96,19 +96,21 @@ Ruyi Firmware for the first time or migrating from an older record format:
 
 Routine updates through **Firmware Update** in Setup or `fastboot flash
 firmware` preserve valid platform defaults, CPU mode, and DDR ECC already
-stored on the board. On K3, the next boot regenerates the DDR training cache.
+stored on the board. On the BPI-F3, a missing or invalid Ruyi boot0 layout
+marker resets Platform Settings. On K3, the next boot regenerates the DDR
+training cache.
 
 Because updates keep stored settings, editing an update image with
 `settings.py` does not replace values already saved on the board. Change
 installed defaults in Setup or through a tool that calls the platform settings
 protocol.
 
-On boards that support **Firmware Update** in Setup, place `firmware.bin` (on
-D560) or `normal-spi.bin` (on single-flash SPI boards) in one directory on a
-FAT volume together with its matching `SHA256SUMS` file. (K1 and dual-socket
-SG2042 Pisces update through Fastboot or OpenBMC instead.) The updater checks
-the SHA-256 digest before writing and reads back flash afterwards to verify the
-data.
+For **Firmware Update** in Setup, put the image and its matching
+`SHA256SUMS` in one directory on a FAT volume. Use `normal-boot0.bin` on
+the BPI-F3, `firmware.bin` on D560, or `normal-spi.bin` on single-flash
+SPI boards, including the Orange Pi RV2. The updater checks the SHA-256
+digest before writing and verifies the data by readback. Dual-socket
+SG2042 Pisces uses [OpenBMC](sg2042/INSTALL.txt) for updates.
 
 ## Build options
 

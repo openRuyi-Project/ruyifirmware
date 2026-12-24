@@ -118,7 +118,40 @@ started Fastboot:
   eMMC boot0 or SPI   Run fastboot reboot on the host computer.
 
 
-3. Alternative: Flash from Linux on the board
+3. Install or update from Firmware Setup
+---------------------------------------
+
+Use this method when Firmware Update is available in Setup. For a first
+installation or an older firmware without that menu, boot the microSD
+recovery image from this package as described in Section 1.
+
+Copy SHA256SUMS and the image for your board from the same archive to
+one directory on a FAT volume. If using a USB drive, connect it before
+opening Setup.
+
+  Banana Pi BPI-F3    normal-boot0.bin    eMMC boot0
+  Orange Pi RV2       normal-spi.bin      SPI NOR
+
+Press F2 during the boot countdown. Open Firmware Update, choose Select
+firmware file, and open the image. Setup checks the file against SHA256SUMS
+and validates the image for the detected board. If the displayed board
+or storage target differs from your hardware, press Esc to cancel.
+
+On the BPI-F3, Setup preserves Platform Settings if the Ruyi boot0 layout
+marker is intact. A missing or invalid marker resets them. On the RV2,
+Setup updates only the first 4 MiB of SPI NOR. It preserves Platform
+Settings and UEFI variables already stored in SPI NOR.
+
+Press Y to start. Keep power connected until Setup displays "Firmware
+written and verified." If you booted from internal storage, press Enter
+to restart. If you booted from microSD recovery, power off, remove the
+card and power on again.
+
+If writing or verification fails, retry before restarting. If you cannot
+retry, boot from a verified microSD recovery card and repeat the update.
+Wait for successful verification before booting from internal storage.
+
+4. Alternative: Flash from Linux on the board
 ---------------------------------------------
 
 Banana Pi BPI-F3 (eMMC boot0)

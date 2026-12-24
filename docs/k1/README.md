@@ -63,6 +63,14 @@ to volatile RAM variables and makes Platform Settings read-only. On the BPI-F3
 and during microSD recovery, the virtual RTC starts from the firmware build
 time.
 
+## Firmware Update
+
+Copy the image and its matching `SHA256SUMS` to the same directory on a FAT
+volume. Use `normal-boot0.bin` for the BPI-F3 or `normal-spi.bin` for the RV2.
+Connect the drive, press **F2** during the boot countdown and open
+**Firmware Update**. Check the board and target before confirming. See the
+[installation guide](INSTALL.txt) for recovery and restart instructions.
+
 ## USB Fastboot
 
 Press **F9** during the boot countdown (or choose **USB Fastboot** in **Boot
@@ -81,8 +89,8 @@ Manager**) and connect to the board's BootROM download port. See
 Fastboot prints detected storage targets and their capacities on the serial
 console. Fastboot omits USB drives so they remain available as UEFI boot media.
 
-Use the `firmware` target for routine updates. On the BPI-F3 it preserves
-Platform Settings when the Ruyi `boot0` layout marker is intact, and on the RV2
+Use the `firmware` target for routine updates. Like Setup, it preserves
+BPI-F3 settings when the Ruyi `boot0` layout marker is intact. On the RV2,
 it preserves both Platform Settings and UEFI variables. A raw `spi0` or `spi`
 write replaces the entire 16 MiB chip and erases space after the 4 MiB image. A
 raw `mmc0boot0` write skips board validation and can overwrite BPI-F3 settings.
