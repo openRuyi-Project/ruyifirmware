@@ -108,6 +108,7 @@ def check_k1(sources, cross_compile):
     edk2 = sources / 'edk2/MdePkg/Include'
     platform = sources / 'edk2-ruyi'
     includes = [edk2, edk2 / 'RiscV64', platform / 'RuyiPlatformPkg/Include',
+                platform / 'SpacemitPlatformPkg/Include',
                 platform / 'SpacemitPlatformPkg/Drivers/K1SettingsDxe',
                 sources / 'coreboot/src/soc/spacemit/k1/include']
     marker = int.from_bytes(image.EMMC_SETTINGS[:8], 'little')
