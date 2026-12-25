@@ -78,8 +78,8 @@ pointer masking (`Supm`) is unsupported.
 
 | Setting | Behavior |
 | --- | --- |
-| `Disabled` (default) | Use only the native C920V2 instruction set. |
-| `Instructions only` | Emulate missing RVA23U64 instructions while keeping the native ISA list in the Linux device tree. |
+| `Disabled` | Use only the native C920V2 instruction set. |
+| `Instructions only` (default) | Emulate missing RVA23U64 instructions while keeping the native ISA list in the Linux device tree. |
 | `Instructions and Linux device tree` | Enable emulation and report the emulated extensions to Linux. |
 
 ### Large BAR

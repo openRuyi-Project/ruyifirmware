@@ -171,7 +171,7 @@ Step 3: Upload image-bmc and run the BMC updater
 
   Wait for "Successfully updated" and watch the host reboot on SOL.
 
-Step 4: Optional RVA23U64 emulation
-  To enable RVA23U64 emulation after the update, press F2 during startup,
-  open Platform Settings, set RVA23U64 emulation to Instructions only, and
-  save and reboot.
+Step 4: Check RVA23U64 emulation
+  The default is Instructions only. An update preserves a saved selection.
+  To change it, boot from SPI0, press F2 and open Platform Settings.
+  Save and reboot to apply the change.

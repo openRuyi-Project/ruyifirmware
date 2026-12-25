@@ -99,12 +99,13 @@ raw `mmc0boot0` write skips board validation and can overwrite BPI-F3 settings.
 
 Boot from `eMMC boot0` (BPI-F3) or SPI NOR (Orange Pi RV2) to save settings
 across reboots. Press **F2**, open **Platform Settings**, and press **F10** to
-save and reboot.
+save and reboot. MicroSD recovery ignores saved settings and uses
+`Instructions only`.
 
 | RVA23U64 emulation | Behavior |
 | --- | --- |
-| `Disabled` (default) | Use only the native K1 instruction set. |
-| `Instructions only` | Emulate missing instructions without changing the ISA list in the Linux device tree. |
+| `Disabled` | Use only the native K1 instruction set. |
+| `Instructions only` (default) | Emulate missing instructions without changing the ISA list in the Linux device tree. |
 | `Instructions and Linux device tree` | Enable emulation and report the emulated extensions to Linux. |
 
 The K1 trap handler emulates `Zimop`, `Zcmop`, `Zcb`, `Zfa`, `Zvbb`, and

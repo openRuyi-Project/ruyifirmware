@@ -11,7 +11,7 @@ options for your board, save your changes, and reboot to apply them.
 | HTTP Boot | Disabled | All boards (`http://` URLs only) |
 | CPU mode | Board-specific | K3 cluster selection, or P550 1.8 GHz Linux limit (up from 1.6 GHz) |
 | DDR ECC | Disabled | Supported EIC7700 boards |
-| RVA23U64 emulation | Disabled | K1 and SG2044 |
+| RVA23U64 emulation | Instructions only | K1 and SG2044. Keeps the native ISA list in the Linux device tree. |
 | Large BAR | Disabled | SG2044 |
 
 Inside Setup, **Restore Defaults** reloads the stored values and discards
