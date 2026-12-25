@@ -22,7 +22,7 @@ def main():
     image = bytearray(b'\xff') * 0x1800000
     entries = (
         (b'fsbl.bin', 0x81000, len(fsbl), 0x7010080000),
-        (b'ruyi-vars', 0xe00000, 0x30000, 0),
+        (b'ruyi-vars', 0xe00000, 0x90000, 0),
         (b'zsbl.bin', 0x1000000, len(rom), 0x90000000),
     )
     entry = struct.Struct('<I32sII4xQ')

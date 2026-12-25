@@ -33,7 +33,7 @@ overrides** and reboot to return to the stored defaults.
 | K3, Unmatched, P550, Megrez, StarPro64 | Two records in SPI NOR | Preserved by Firmware Update and Fastboot `firmware` |
 | D560 | `PlatformDefaults` UEFI variable on die 0 SPI (`spi0`) | Preserved by Firmware Update and Fastboot `firmware` |
 | SG2042 | `PlatformDefaults` UEFI variable in `ruyi-vars` on `SPI1` | Preserved by Firmware Update (reset by Pisces OpenBMC install) |
-| SG2044 | `PlatformDefaults` UEFI variable in `ruyi-vars` on `SPI0` | Preserved by Firmware Update |
+| SG2044 | `PlatformDefaults` UEFI variable in `ruyi-vars` on `SPI0` | Preserved on the 576 KiB layout. [Installing over an older layout](sg2044/INSTALL.txt) resets settings. |
 
 K3, Unmatched, P550, Megrez, StarPro64, and K1 (`eMMC boot0` on BPI-F3) keep
 their settings even without nonvolatile runtime UEFI variables. On K1 microSD

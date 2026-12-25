@@ -62,12 +62,14 @@ storage is writable).
 
 ## Platform Settings
 
-At startup, firmware checks the `ruyi-vars` partition on `SPI0`, even when
-booting from a microSD card. `ruyi-vars` occupies the same flash blocks as the
-variable volume in the factory `SG2044.fd` layout. Setup offers both options
-below only when `SPI0` has a writable variable store. When UEFI uses temporary
-RAM variables, it keeps the standard PCIe layout, and coreboot selects native
-instructions if it cannot read a valid saved instruction mode.
+SPI boot uses the 576 KiB `ruyi-vars` partition on `SPI0`.
+
+Installing over factory firmware or the older 192 KiB layout
+resets boot entries and UEFI settings. For this first installation, follow
+the [installation guide](INSTALL.txt) and use the new recovery image.
+
+Setup offers both options below only when `SPI0` has a writable variable
+store.
 
 ### RVA23U64 emulation
 

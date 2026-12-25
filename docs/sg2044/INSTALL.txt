@@ -28,16 +28,21 @@ release package.
 --------------------------------------------------
 
 Copy normal-spi.bin and its matching SHA256SUMS file into one directory on
-any FAT volume visible to UEFI. For a first-time install, boot from the
-recovery microSD card prepared in Section 1.
+any FAT volume visible to UEFI.
+
+For factory firmware or the older 192 KiB variable partition, boot from
+the recovery microSD card made from this release. The old Setup cannot
+install the new layout. This installation resets boot entries, Platform
+Settings and other saved UEFI variables. Record your settings before
+installing and restore them after the first SPI0 boot.
 
 Press F2 at startup for Firmware Setup, open Firmware Update, select
 normal-spi.bin, and press Y to confirm. Keep board power connected until
 UEFI reports "Firmware written and verified."
 
-Updating through Setup preserves the SPI0 variable store, saved boot
-entries, and PCIe and Platform Settings. To boot from SPI0 afterwards, shut
-down and remove the recovery microSD card.
+Once SPI0 has the 576 KiB variable partition, Setup preserves the saved
+variables during updates. To boot from SPI0, shut down and remove the
+recovery microSD card.
 
 If Firmware Update reports an error after erasing or writing has started,
 retry inside Setup before rebooting. If power drops or the board resets
@@ -89,22 +94,59 @@ SH
     test "$(stat -c %s "$work/spi-before.bin")" = 67108864
     test "$(sha256sum "$work/spi-before.bin" | cut -d' ' -f1)" = "$(ssh "$BMC" "cat '$stage/before.sha256'")"
 
-Step 2: Splice the boot regions into the 64 MiB backup
-  The packaged 24 MiB normal-spi.bin has an empty UEFI variable region,
-  whereas both factory SRD3-12 and Ruyi layouts store UEFI variables at
-  0xe00000. Copy only the partition table, FSBL, and 8 MiB coreboot region
-  into spi-before.bin to preserve existing UEFI settings:
+Step 2: Create the 64 MiB update image
+  Use Python 3 on the Linux host. The command preserves the 576 KiB
+  variable partition. Installing over the factory or 192 KiB layout
+  clears boot entries and UEFI settings. Record them before installing.
+  The command stops if it cannot identify the layout or if another
+  partition overlaps the new variable area.
 
     image="$work/spi-ruyi.bin"
-    cp "$work/spi-before.bin" "$image"
-    test "$(stat -Lc %s normal-spi.bin)" = 25165824
-    fsbl_size=$(od -An --endian=little -tu4 -j $((0x80000 + 40)) -N4 normal-spi.bin)
-    (( fsbl_size > 0 && fsbl_size <= 0xe00000 - 0x81000 ))
-    # Partition table (4 KiB), immediately followed by the FSBL.
-    dd if=normal-spi.bin of="$image" bs=64K iflag=skip_bytes,count_bytes oflag=seek_bytes \
-       skip=$((0x80000)) seek=$((0x80000)) count=$((4096 + fsbl_size)) conv=notrunc status=none
-    # The 8 MiB coreboot image starts at 16 MiB.
-    dd if=normal-spi.bin of="$image" bs=1M skip=16 seek=16 count=8 conv=notrunc status=none
+    python3 - "$work/spi-before.bin" "$image" <<'PY'
+import struct
+import sys
+from pathlib import Path
+
+flash = bytearray(Path(sys.argv[1]).read_bytes())
+image = Path("normal-spi.bin").read_bytes()
+table, fsbl, start, end, rom = 0x80000, 0x81000, 0xe00000, 0xe90000, 0x1000000
+if len(flash) != 0x4000000 or len(image) != 0x1800000:
+    raise SystemExit("Unexpected image size")
+length = struct.unpack_from("<I", image, table + 40)[0]
+if not 0 < length <= start - fsbl or image[start:end] != b"\xff" * (end - start):
+    raise SystemExit("Invalid SG2044 firmware image")
+
+reset = None
+for pos in range(table, fsbl, 56):
+    if struct.unpack_from("<I", flash, pos)[0] != 0x55aa55aa:
+        break
+    if pos + 56 > fsbl:
+        raise SystemExit("Invalid SPI0 partition table")
+    name, off, size = struct.unpack_from("<32sII", flash, pos + 4)
+    name = name.split(b"\0", 1)[0]
+    if not size or off + size > len(flash):
+        raise SystemExit("Invalid SPI0 partition")
+    if name in (b"ruyi-vars", b"SG2044.fd"):
+        if reset is not None:
+            raise SystemExit("Multiple variable partitions")
+        if name == b"SG2044.fd" and off == 0x600000 and size >= 0x830000:
+            reset = True
+        elif name == b"ruyi-vars" and off == start and size in (0x30000, end - start):
+            reset = size == 0x30000
+        else:
+            raise SystemExit("Unknown variable layout")
+    elif off < end and off + size > start:
+        raise SystemExit("Overlapping SPI0 partition")
+if reset is None:
+    raise SystemExit("No variable partition found")
+if reset:
+    flash[start:end] = image[start:end]
+flash[table:fsbl + length] = image[table:fsbl + length]
+flash[rom:len(image)] = image[rom:]
+with open(sys.argv[2], "xb") as output:
+    output.write(flash)
+print("UEFI settings will be reset" if reset else "UEFI settings will be preserved")
+PY
 
 Step 3: Upload image-bmc and run the BMC updater
   Upload the merged 64 MiB image to the BMC staging directory (note that

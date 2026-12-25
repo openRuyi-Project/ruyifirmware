@@ -180,7 +180,7 @@ def main():
         payload_address = 0x80200000
         directory = 'riscv64/'
         entries = [(b'fsbl.bin', 0x81000, 0x7010080000, firmware),
-                   (b'ruyi-vars', 0xe00000, 0, b'\xff' * 0x30000),
+                   (b'ruyi-vars', 0xe00000, 0, b'\xff' * 0x90000),
                    (b'zsbl.bin', 0x1000000, 0x90000000, rom)]
         check_spi(build, 0x80000, entries)
     check_cbfs(build, build / 'zsbl.bin', fd, args.sbi, boards, args.board,
