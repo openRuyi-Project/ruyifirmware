@@ -44,9 +44,9 @@ clock during boot.
      mkdir -p /mnt/sd/riscv64
      mcopy -o -i recovery-sd.img@@1048576 '::/riscv64/*.dtb' /mnt/sd/riscv64/
 
-   Unmount /mnt/sd before removing the microSD card. Booting from microSD
-   does not write SPI flash. If SPI1 lacks a usable Ruyi variable
-   partition, UEFI uses temporary RAM variables for that boot.
+   Unmount /mnt/sd before removing the microSD card. MicroSD recovery
+   ignores saved SPI variables and boot entries. UEFI uses temporary
+   RAM variables for that boot.
 
 2. Installing or updating SPI1 from Firmware Setup:
    Copy normal-spi.bin and its matching SHA256SUMS file into one directory

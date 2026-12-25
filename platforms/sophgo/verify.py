@@ -77,13 +77,17 @@ def check_sbi_region(elf, start, limit, payload, payload_size, harts):
             f'OpenSBI runtime ends at {runtime_end:#x}, outside {start:#x}..{limit:#x}')
 
 
-def check_cbfs(build, rom, fd, sbi, boards, soc, payload_address, sbi_address, sbi_limit, explicit_board):
+def check_cbfs(build, rom, fd, sbi, boards, soc, payload_address, sbi_address, sbi_limit, explicit_board, variant):
     tool = build / 'coreboot-normal/cbfstool'
     with tempfile.TemporaryDirectory() as temp:
         path = Path(temp) / 'entry'
         def extract(name):
             subprocess.run([tool, rom, 'extract', '-U', '-n', name, '-f', path], check=True)
             return path.read_bytes()
+        stage = extract('fallback/ramstage')
+        original = build / f'coreboot-{variant}/coreboot.rom'
+        subprocess.run([tool, original, 'extract', '-U', '-n', 'fallback/ramstage', '-f', path], check=True)
+        require(stage == path.read_bytes(), f'wrong {variant} ramstage')
         for name, compatible in boards.items():
             name += '.dtb'
             require(extract(name) == (build / name).read_bytes(), f'{name} differs from Linux DTB')
@@ -146,6 +150,10 @@ def main():
     args = parser.parse_args()
     require(not args.pisces or args.board == 'sg2042', 'Pisces requires SG2042')
     build = args.build.resolve()
+    for variant in ('normal', 'recovery'):
+        config = (build / f'coreboot-{variant}.config').read_text().splitlines()
+        require(('CONFIG_SOPHGO_SD_RECOVERY=y' in config) == (variant == 'recovery'),
+                f'incorrect {variant} variable policy')
     stages = build / 'coreboot-normal/cbfs/fallback'
     boot = (stages / 'bootblock.raw.bin').read_bytes()
     boot_address = 0x40000000 if args.board == 'sg2042' else 0x90000000
@@ -183,8 +191,14 @@ def main():
                    (b'ruyi-vars', 0xe00000, 0, b'\xff' * 0x90000),
                    (b'zsbl.bin', 0x1000000, 0x90000000, rom)]
         check_spi(build, 0x80000, entries)
-    check_cbfs(build, build / 'zsbl.bin', fd, args.sbi, boards, args.board,
-               payload_address, sbi_address, sbi_limit, args.pisces)
+    recovery = build / 'recovery-zsbl.bin'
+    sd_boot = (build / 'coreboot-recovery/cbfs/fallback/bootblock.raw.bin').read_bytes()
+    require(recovery.stat().st_size == len(rom) and recovery.read_bytes().startswith(sd_boot),
+            'wrong SD bootblock')
+    for path, variant in ((build / 'zsbl.bin', 'normal'), (recovery, 'recovery')):
+        check_cbfs(build, path, fd, args.sbi, boards, args.board,
+                   payload_address, sbi_address, sbi_limit, args.pisces, variant)
+    require(rom != recovery.read_bytes(), 'SPI and SD boot images must differ')
 
     sd = build / 'recovery-sd.img'
     require(sd.stat().st_size == 64 * 1024 * 1024, 'unexpected SD image size')
@@ -201,7 +215,7 @@ def main():
     require(sector_bytes == 512 and volume_sectors == sectors and fat_sectors > 0 and
             cluster_sectors > 0 and data_sectors // cluster_sectors >= 65525,
             'SD partition does not meet the FAT32 cluster count requirement')
-    files = {directory + args.boot_firmware.name: firmware, directory + 'zsbl.bin': rom}
+    files = {directory + args.boot_firmware.name: firmware, directory + 'zsbl.bin': recovery.read_bytes()}
     if args.board == 'sg2042':
         for name in boards:
             files[f'riscv64/{name}.dtb'] = (build / f'{name}.dtb').read_bytes()

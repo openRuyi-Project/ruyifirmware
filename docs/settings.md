@@ -36,9 +36,12 @@ overrides** and reboot to return to the stored defaults.
 | SG2044 | `PlatformDefaults` UEFI variable in `ruyi-vars` on `SPI0` | Preserved on the 576 KiB layout. [Installing over an older layout](sg2044/INSTALL.txt) resets settings. |
 
 K3, Unmatched, P550, Megrez, StarPro64, and K1 (`eMMC boot0` on BPI-F3) keep
-their settings even without nonvolatile runtime UEFI variables. On K1 microSD
-recovery, Platform Settings are read-only. On SG2042 and SG2044, changes last
-only until the next reboot whenever UEFI falls back to RAM-backed variables.
+their settings even without nonvolatile runtime UEFI variables.
+
+On K1, SG2042 and SG2044, microSD recovery ignores saved settings and uses
+temporary UEFI variables. K1 and SG2044 use **Instructions only** in recovery.
+Boot the installed firmware to use saved settings. On K1, Platform Settings
+are read-only in recovery.
 
 ## Pre-configuring an installation image
 

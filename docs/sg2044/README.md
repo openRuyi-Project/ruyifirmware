@@ -55,21 +55,24 @@ in Setup, then save and reboot to see network entries in **Boot Manager**.
 Enable the Motorcomm PHY driver (`CONFIG_MOTORCOMM_PHY`) in Linux for this
 port.
 
-UEFI uses a valid MAC address from the device tree or Ethernet controller. If
-neither provides a valid address, UEFI reads a locally administered unicast MAC
-saved in `SPI0` (generating and saving one on first boot when `SPI0` variable
-storage is writable).
+UEFI uses a valid MAC address from the device tree or Ethernet controller.
+If neither provides one, SPI boot uses a locally administered unicast MAC
+address from `SPI0`. UEFI generates and saves this address on first use
+when the variable store is writable. MicroSD recovery skips this fallback.
 
 ## Platform Settings
 
-SPI boot uses the 576 KiB `ruyi-vars` partition on `SPI0`.
+SPI boot uses the 576 KiB `ruyi-vars` partition on `SPI0`. MicroSD recovery
+ignores the SPI variable store and uses temporary UEFI variables.
 
 Installing over factory firmware or the older 192 KiB layout
 resets boot entries and UEFI settings. For this first installation, follow
 the [installation guide](INSTALL.txt) and use the new recovery image.
 
 Setup offers both options below only when `SPI0` has a writable variable
-store.
+store. MicroSD recovery uses the standard PCIe layout and the
+`Instructions only` mode. A valid setting saved on SPI takes precedence
+when booting from SPI.
 
 ### RVA23U64 emulation
 

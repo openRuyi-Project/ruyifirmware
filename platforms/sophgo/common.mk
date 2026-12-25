@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: MIT
 PACKAGE_COMMON :=
+COREBOOT_TARGETS += coreboot-recovery
+COREBOOT_RECOVERY_OPTION := CONFIG_SOPHGO_SD_RECOVERY=y
 
 .PHONY: sophgo-boot-firmware
 sophgo-boot-firmware:
@@ -17,23 +19,27 @@ $(SOPHGO_DTB_FILES): $(BUILD)/%.dtb: $(SOPHGO_DTS_DIR)/%.dts
 	  -I"$(SOURCES)/linux/include" -I"$(SOPHGO_DTS_DIR)" "$<" | \
 	  dtc -I dts -O dtb -o "$@"
 
-normal: sophgo-boot-firmware edk2-normal dtb coreboot-normal
+define sophgo_boot_image
 	cd "$(BUILD)"
 	work=$$(mktemp -d "$(BUILD)/.pack.XXXXXXXX")
 	trap 'rm -rf "$$work"' EXIT
 	rom="$$work/zsbl.bin"
-	cp coreboot-normal/coreboot.rom "$$rom"
+	cp coreboot-$@/coreboot.rom "$$rom"
 	for name in $(SOPHGO_DTBS); do
 	  coreboot-normal/cbfstool "$$rom" add -n "$$name.dtb" -t raw -a 8 -f "$$name.dtb"
 	done
-ifneq ($(SOPHGO_EXPLICIT_BOARD_DTB),)
-	coreboot-normal/cbfstool "$$rom" add -n board.dtb -t raw -a 8 -f "$(SOPHGO_EXPLICIT_BOARD_DTB)"
-endif
+	if [[ -n "$(SOPHGO_EXPLICIT_BOARD_DTB)" ]]; then
+	  coreboot-normal/cbfstool "$$rom" add -n board.dtb -t raw -a 8 -f "$(SOPHGO_EXPLICIT_BOARD_DTB)"
+	fi
 	coreboot-normal/cbfstool "$$rom" add-flat-binary -n fallback/payload -c lzma \
 	  -f "$(FD_FILE)" -l $(PAYLOAD_ADDRESS) -e $(PAYLOAD_ADDRESS)
-ifneq ($(SOPHGO_COMPAT_SBI),)
-	coreboot-normal/cbfstool "$$rom" add-payload -n fallback/opensbi-rva23 -c lzma -f "$(SOPHGO_COMPAT_SBI)"
-endif
+	if [[ -n "$(SOPHGO_COMPAT_SBI)" ]]; then
+	  coreboot-normal/cbfstool "$$rom" add-payload -n fallback/opensbi-rva23 -c lzma -f "$(SOPHGO_COMPAT_SBI)"
+	fi
+endef
+
+normal: sophgo-boot-firmware edk2-normal dtb coreboot-normal
+	$(sophgo_boot_image)
 ifneq ($(SOPHGO_SPI_PACKER),)
 	$(PYTHON) "$(ROOT)/$(SOPHGO_SPI_PACKER)" "$(SOPHGO_BOOT_FIRMWARE)" \
 	  "$$rom" "$$work/normal-spi.bin"
@@ -41,10 +47,8 @@ ifneq ($(SOPHGO_SPI_PACKER),)
 endif
 	mv "$$rom" .
 
-recovery: normal
-	cd "$(BUILD)"
-	work=$$(mktemp -d "$(BUILD)/.pack.XXXXXXXX")
-	trap 'rm -rf "$$work"' EXIT
+recovery: normal coreboot-recovery
+	$(sophgo_boot_image)
 	cd "$$work"
 	truncate -s 64M recovery-sd.img
 	export MTOOLSRC="$$work/mtoolsrc"
@@ -52,7 +56,7 @@ recovery: normal
 	mpartition -I -c -s 32 -h 64 -T 0x0c -b 2048 -a p:
 	mformat -F -c 1 -v BOOTFIRM p:
 	mmd p:/riscv64
-	mcopy "$(SOPHGO_BOOT_FIRMWARE)" "$(BUILD)/zsbl.bin" "p:/$(SOPHGO_SD_DIRECTORY)"
+	mcopy "$(SOPHGO_BOOT_FIRMWARE)" "$$rom" "p:/$(SOPHGO_SD_DIRECTORY)"
 ifneq ($(SOPHGO_SD_DTBS),)
 	for name in $(SOPHGO_SD_DTBS); do
 	  mcopy "$(BUILD)/$$name.dtb" p:/riscv64/
@@ -61,6 +65,7 @@ endif
 ifneq ($(SOPHGO_EXPLICIT_BOARD_DTB),)
 	mcopy "$(BUILD)/$(SOPHGO_EXPLICIT_BOARD_DTB)" p:/riscv64/board.dtb
 endif
+	mv "$$rom" "$(BUILD)/recovery-zsbl.bin"
 	mv recovery-sd.img "$(BUILD)/"
 
 source-info: sophgo-boot-firmware

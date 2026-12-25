@@ -21,7 +21,8 @@ For a spare microSD card, write recovery-sd.img directly to the whole card
 To keep an existing MBR microSD card whose first partition is FAT32, copy
 riscv64/fsbl.bin and riscv64/zsbl.bin from recovery-sd.img to those exact
 paths on that partition. Always copy both files together from the same
-release package.
+release package. Recovery does not load saved UEFI variables or boot entries
+from SPI0. It uses Instructions only and keeps the native ISA list.
 
 
 2. Installing or updating SPI0 from Firmware Setup
