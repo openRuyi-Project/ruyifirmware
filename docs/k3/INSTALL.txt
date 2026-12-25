@@ -8,10 +8,12 @@ for recovery if the display stays blank.
 Both RELEASE and DEBUG images include UEFI driver emulation (enabled by
 default). Open Platform Settings in Firmware Setup to change driver
 emulation, then save and reboot. Changes saved in Setup persist in SPI
-flash even when booted from USB RAM recovery. Listed early GCN, Polaris,
-and Vega M GPUs use the bundled AMD ARM64 GOP 1.68 (experimental, with no
-fallback to the card's x64 Option ROM on failure), while other GPUs use
-their onboard x64 GOP.
+flash even when booted from USB RAM recovery.
+
+Firmware selects the experimental AMD ARM64 GOP 1.68 by PCI ID. Examples
+include the Radeon R5 220 (1002:68fa) and RX 550 (1002:699f or 1002:67ff).
+If the bundled driver fails, firmware does not retry the card's x64 GOP.
+Cards outside the replacement list use their onboard x64 GOP when available.
 
 Ruyi Firmware does not support the SpacemiT vendor Linux kernel. Mainline
 Linux works on a best-effort basis. For K3 Pico-ITX and K3 DEB1 EC updates,

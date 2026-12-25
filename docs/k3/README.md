@@ -45,13 +45,19 @@ the initial default in `normal-spi.bin` before flashing, use `settings.py` as
 described in [INSTALL.txt](INSTALL.txt). Disabling emulation leaves PCIe
 graphics cards uninitialized until the OS loads its native driver.
 
-| Installed GPU | UEFI display driver used |
-| --- | --- |
-| Listed early GCN, Polaris, and Vega M cards | Bundled AMD ARM64 GOP 1.68 |
-| Other PCIe GPUs (including Radeon RX 6400) | Card's onboard x64 UEFI Option ROM |
+Firmware selects the graphics driver by PCI ID. Cards sold under the same
+model name can have different PCI IDs.
 
-Early AMD GCN and Polaris GOP replacement is experimental. If a card produces
-no UEFI display output, use the native K3 display port or the serial console.
+| Example GPU | PCI ID | UEFI display driver |
+| --- | --- | --- |
+| Radeon R5 220 | `1002:68fa` | Bundled AMD ARM64 GOP 1.68 |
+| Radeon RX 550 | `1002:699f`, `1002:67ff` | Bundled AMD ARM64 GOP 1.68 |
+| Radeon RX 6400 | `1002:743f` | Onboard x64 UEFI Option ROM |
+
+The bundled GOP is experimental. If it fails, firmware does not retry the
+card's x64 GOP. Cards outside the replacement list use their onboard x64 GOP
+when available. If the display stays blank, use the native K3 display port or
+the serial console.
 When testing video output through a USB video capture card, see the
 [capture-card sample results](../display-testing.md).
 
