@@ -76,8 +76,10 @@ argument to keep OpenOCD open for an interactive debug session:
 Raw SPI replacement
 -------------------
 
-Use fastboot flash spi0 IMAGE (or the older alias spi) only for a
-deliberate full-chip replacement. Unlike firmware, raw spi0 erases the
-entire 16 MiB chip, including bytes beyond the image file. This wipes UEFI
-variables, Platform Settings, and the factory records near the end of
-flash.
+Use the firmware target for routine updates. The spi0 target (alias spi)
+writes normal-spi.bin and erases the rest of the chip. This clears UEFI
+variables, Platform Settings and factory data.
+
+For a full replacement, run this command in the package directory.
+
+  fastboot flash spi0 normal-spi.bin

@@ -172,7 +172,10 @@ Optional 5 MHz JTAG clock:
 Raw SPI replacement
 -------------------
 
-Use fastboot flash spi0 IMAGE (or the older alias spi) only for a
-deliberate full-chip replacement. Unlike firmware, raw spi0 overwrites the
-entire chip (including UEFI variables, Platform Settings, and factory data)
-and erases all flash blocks beyond the image file.
+Use the firmware target for routine updates. The spi0 target (alias spi)
+writes normal-spi.bin and erases the rest of the chip. This clears UEFI
+variables, Platform Settings and factory data.
+
+For a full replacement, run this command in the package directory.
+
+  fastboot flash spi0 normal-spi.bin
