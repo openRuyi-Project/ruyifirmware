@@ -20,12 +20,23 @@ operating system.
 The **SOPHGO Pisces SRA1-20** combines two SG2042 sockets, up to 128 C920V1
 harts, and eight DDR channels. Always download the **`sg2042-pisces`** package.
 
-Follow the OpenBMC instructions in [INSTALL.txt](INSTALL.txt) on a Linux host
-to write the same `normal-spi.bin` to `SPI1` on socket 0 and `SPI3` on socket
-1. OpenBMC installation resets UEFI variables and selects the **Compact**
-memory layout. UEFI reserves both boot flashes, so the single-flash **Firmware
-Update** option in **Firmware Setup** is unavailable on Pisces. For microSD
-recovery, write the same `recovery-sd.img` to each socket's boot microSD card.
+Follow [Part 2 of INSTALL.txt](INSTALL.txt) to update Pisces from the
+OpenBMC shell. Start with the host off. The flash chips need host power
+during programming, but the host does not need to boot UEFI or Linux.
+
+The BMC uses one SPI controller with two chip selects. Write the same
+`normal-spi.bin` from the Pisces package to both chips.
+
+| Host socket | Host flash | BMC device | BMC flash label |
+| --- | --- | --- | --- |
+| 0 | `SPI1` | `spi1.0` | `image-host0` |
+| 1 | `SPI3` | `spi1.1` | `image-host1` |
+
+Flashing resets UEFI boot entries and settings. The next boot uses the
+**Compact** memory layout. Pisces does not offer **Firmware Update** in
+**Firmware Setup**.
+
+For microSD recovery, write the same `recovery-sd.img` to both boot cards.
 
 ### Linux kernel requirements and memory layout
 
