@@ -89,11 +89,16 @@ Ruyi Firmware for the first time or migrating from an older record format:
 
 | Board | First-time installation procedure |
 | --- | --- |
-| [K3](k3/INSTALL.txt) | Enter BootROM USB recovery, then run `fastboot flash spi0`. |
+| [K3](k3/INSTALL.txt) | Load both stages through BootROM USB recovery. |
 | [Megrez](megrez/INSTALL.txt) | Start UEFI from USB recovery, then write SPI with Firmware Update or USB Fastboot. |
 | [StarPro64](starpro64/INSTALL.txt) | Start UEFI from USB recovery, then install with Firmware Update. |
 | [Unmatched](unmatched/INSTALL.txt) | Program SPI over JTAG. Clear any old UEFI overrides in Setup afterwards to use the new defaults. |
 | [P550](p550/INSTALL.txt) | Start UEFI via UART and JTAG recovery, then run Firmware Update (which seeds image defaults when no valid records exist). |
+
+On K3, the final step in RAM recovery erases all of SPI0, including
+boot entries and settings. Use `fastboot flash spi0 normal-spi.bin`.
+If you prepared a custom image above, use `configured/normal-spi.bin`
+for both the second stage and the SPI write.
 
 ### Routine updates
 
