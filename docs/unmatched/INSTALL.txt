@@ -57,7 +57,7 @@ Check all package checksums before flashing:
 
   sha256sum -c SHA256SUMS
 
-Stop if any checksum fails. The archive contains these files:
+Stop if any checksum fails. Use these files for JTAG flashing and recovery.
 
   normal-spi.bin          8 MiB firmware image for permanent SPI flashing
   recovery-bootblock.bin  First-stage SRAM loader for JTAG recovery

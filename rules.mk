@@ -21,7 +21,7 @@ include $(ROOT)/platforms/sophgo/common.mk
 else
 ifeq ($(RECOVERY_METHOD),jtag)
 COREBOOT_TARGETS += coreboot-recovery
-IMAGE_FILES += recovery-jtag.rom recovery-bootblock.bin $(FD_FILE) $(DTB_FILE)
+IMAGE_FILES += recovery-jtag.rom recovery-bootblock.bin
 VERIFY_INPUTS += --rom recovery-jtag.rom recovery --bootblock recovery-bootblock.bin
 else ifeq ($(RECOVERY_METHOD),sd)
 IMAGE_FILES := normal-boot0.bin normal-spi.bin recovery-sd.img
