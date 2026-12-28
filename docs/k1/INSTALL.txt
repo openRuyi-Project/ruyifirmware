@@ -18,42 +18,31 @@ firmware images, one for each boot medium:
 
 The K1 BootROM checks the microSD slot before eMMC or SPI NOR. Keep a
 tested microSD recovery card available whenever you flash internal storage.
-The recovery card starts UEFI only and does not include an OS. To boot
-Linux during recovery, connect an eMMC, USB, or NVMe drive containing
-\EFI\BOOT\BOOTRISCV64.EFI on a FAT EFI System Partition before power-on.
+The recovery card starts UEFI. You can install the firmware without
+booting an operating system.
 
 
 1. Prepare a microSD recovery card
 ----------------------------------
 
-Use a microSD recovery card for first-time installation and interrupted
-update recovery. Writing recovery-sd.img replaces the card's partition
-table, so use a spare SDHC or SDXC card.
-
-On a Linux host, identify the card, unmount any mounted partitions, and set
-CARD to the whole-disk device (not a partition such as sdX1):
+Use a spare SDHC or SDXC card. Writing the image replaces the partition
+table. On your Linux workstation, identify the card and unmount its
+partitions.
 
   lsblk -o NAME,SIZE,MODEL,TRAN,MOUNTPOINTS
-  CARD=/dev/sdX
-  (
-    set -eu
-    test -b "$CARD"
-    test "$(lsblk -dnro TYPE "$CARD")" = disk
-    test "$(stat -c %s recovery-sd.img)" = 4194304
-    sha256sum -c SHA256SUMS
-    sudo dd if=recovery-sd.img of="$CARD" bs=1M conv=fsync
-    expected=$(sha256sum < recovery-sd.img)
-    actual=$(sudo dd if="$CARD" bs=1M count=4 iflag=direct status=none | sha256sum)
-    if [ "$actual" != "$expected" ]; then
-      echo "Readback verification failed" >&2
-      exit 1
-    fi
-    echo "Readback verified"
-  )
 
-Insert the verified card into the powered-off board and power on. On a
-115200 baud, 8N1 serial console, check for "K1 SRAM: SD". Booting from the
-microSD card leaves eMMC and SPI NOR unchanged.
+Replace /dev/sdX with the whole card device.
+
+  CARD=/dev/sdX
+  sudo dd if=recovery-sd.img of="$CARD" bs=1M conv=fsync,notrunc,nocreat
+  sudo cmp -n 4194304 recovery-sd.img "$CARD"
+
+If both commands succeed, insert the card with the board powered off.
+For Fastboot, connect the USB cable as shown in Section 2 before power-on.
+For Firmware Setup, power on and follow Section 3.
+
+The serial console at 115200 baud, 8N1 should show "K1 SRAM: SD".
+Booting the card leaves eMMC and SPI NOR unchanged.
 
 
 2. Install or update via USB Fastboot (recommended)
@@ -73,12 +62,10 @@ For a first-time install, boot from the microSD recovery card prepared in
 Section 1. For updates, boot from the installed eMMC or SPI NOR firmware if
 it supports F9, or use the microSD recovery card otherwise.
 
-Press F9 during the UEFI boot countdown (or press F12 and select USB
-Fastboot in Boot Manager). Wait until the serial console prints "USB
-Fastboot ready", then run these commands in the extracted package directory
-on the host computer:
+Press F9 during the UEFI boot countdown or select USB Fastboot from
+the F12 menu. When the serial console shows "USB Fastboot ready",
+run this command in the extracted package directory on your workstation.
 
-  sha256sum -c SHA256SUMS
   fastboot devices
 
 If several Fastboot devices appear, add -s SERIAL to every fastboot command
@@ -87,11 +74,16 @@ duplicated). Check the target board name before flashing:
 
   fastboot getvar product
 
-Confirm that the product matches your board, then run the command for your
-hardware:
+If the product name does not match your board, stop. Run only the
+command for your board.
 
-  Banana Pi BPI-F3    fastboot flash firmware normal-boot0.bin
-  Orange Pi RV2       fastboot flash firmware normal-spi.bin
+Banana Pi BPI-F3 (eMMC boot0)
+
+  fastboot flash firmware normal-boot0.bin
+
+Orange Pi RV2 (SPI NOR)
+
+  fastboot flash firmware normal-spi.bin
 
 The firmware target validates the image for your board and verifies written
 blocks by readback. On the BPI-F3, it updates eMMC boot0 and keeps Platform
@@ -150,90 +142,6 @@ card and power on again.
 If writing or verification fails, retry before restarting. If you cannot
 retry, boot from a verified microSD recovery card and repeat the update.
 Wait for successful verification before booting from internal storage.
-
-4. Alternative: Flash from Linux on the board
----------------------------------------------
-
-Banana Pi BPI-F3 (eMMC boot0)
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-Boot Linux on the BPI-F3 and open a root shell in the verified package
-directory. Identify the onboard eMMC by type and capacity (typically
-mmcblk0):
-
-  lsblk -o NAME,SIZE,TYPE,MOUNTPOINTS
-  MMC=mmcblk0
-  cat "/sys/block/$MMC/device/type"
-  blockdev --getsize64 "/dev/${MMC}boot0"
-
-Continue only if the device type is MMC and boot0 is at least 4194304 bytes
-(4 MiB). Writing boot0 replaces the firmware and resets Platform Settings,
-while leaving the eMMC user area and boot1 unchanged:
-
-  (
-    set -eu
-    boot="/dev/${MMC}boot0"
-    ro="/sys/block/${MMC}boot0/force_ro"
-    test "$(cat "/sys/block/$MMC/device/type")" = MMC
-    test "$(blockdev --getsize64 "$boot")" -ge 4194304
-    test "$(stat -c %s normal-boot0.bin)" = 4194304
-    sha256sum -c SHA256SUMS
-    trap 'echo 1 > "$ro"' EXIT
-    echo 0 > "$ro"
-    dd if=normal-boot0.bin of="$boot" bs=1M conv=fsync,notrunc
-    expected=$(sha256sum < normal-boot0.bin)
-    actual=$(dd if="$boot" bs=1M count=4 iflag=direct status=none | sha256sum)
-    if [ "$actual" != "$expected" ]; then
-      echo "Readback verification failed" >&2
-      exit 1
-    fi
-    echo "Readback verified"
-  )
-
-Once "Readback verified" appears, shut down, remove the microSD recovery
-card, and power on. Check for "K1 SRAM: eMMC boot0" on the serial console.
-
-Orange Pi RV2 (SPI NOR)
-~~~~~~~~~~~~~~~~~~~~~~~
-Start the board from the microSD recovery card and confirm "K1 SRAM: SD" on
-the serial console before booting Linux to flash SPI NOR. When UEFI starts
-from SPI NOR, it reserves the flash controller for runtime variables.
-Booting only a Linux root filesystem from microSD while UEFI started from
-SPI NOR does not release the controller.
-
-Use a Linux kernel with the K1 SPI driver, SPI NOR support, and a writable
-MTD device covering the entire 16 MiB chip. If /proc/mtd lists only split
-partitions, switch to a recovery kernel that exposes the whole chip.
-Install flashcp from mtd-utils if needed, open a root shell in the verified
-package directory, and identify the NOR device:
-
-  cat /proc/mtd
-  MTD=mtd0
-
-Run the following block to replace the first 4 MiB while preserving
-Platform Settings and UEFI variables above 4 MiB:
-
-  (
-    set -eu
-    board=$(tr '\0' '\n' </proc/device-tree/compatible | head -n 1)
-    test "$board" = xunlong,orangepi-rv2
-    test -c "/dev/$MTD"
-    test "$(cat "/sys/class/mtd/$MTD/type")" = nor
-    test "$(cat "/sys/class/mtd/$MTD/size")" = 16777216
-    test "$(stat -c %s normal-spi.bin)" = 4194304
-    sha256sum -c SHA256SUMS
-    flashcp -v normal-spi.bin "/dev/$MTD"
-    cmp -n 4194304 normal-spi.bin "/dev/$MTD"
-    echo "Readback verified"
-  )
-
-Once "Readback verified" appears, shut down, remove the microSD recovery
-card, and power on. Check for "K1 SRAM: SPI NOR" on the serial console.
-
-On its first SPI boot, UEFI initializes a blank variable store. If the
-variable region contains unrecognized non-empty data, UEFI leaves that data
-intact. UEFI variables then remain volatile in RAM for each boot, and
-Platform Settings stay read-only. Rewriting the 4 MiB firmware region alone
-does not erase the variable store.
 
 
 Booting an OS from UEFI

@@ -56,12 +56,11 @@ board EEPROM.
 | Banana Pi BPI-F3 (`eMMC boot0`) | Volatile (boot time only) | Persistent in `eMMC boot0` |
 | microSD recovery (either board) | Volatile (boot time only) | Read-only build defaults |
 
-On the Orange Pi RV2, SPI boot reserves the flash controller for UEFI runtime
-access, so boot from the microSD recovery card whenever you want to update SPI
-NOR from Linux. If the initial SPI NOR probe fails at startup, UEFI falls back
-to volatile RAM variables and makes Platform Settings read-only. On the BPI-F3
-and during microSD recovery, the virtual RTC starts from the firmware build
-time.
+On the Orange Pi RV2, SPI boot reserves the flash controller for UEFI
+runtime access. If the initial SPI NOR probe fails, UEFI uses temporary
+variables in RAM and makes Platform Settings read-only. On the BPI-F3
+and during microSD recovery, the virtual RTC starts from the firmware
+build time.
 
 ## Firmware Update
 
