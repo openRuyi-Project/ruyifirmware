@@ -48,6 +48,23 @@ behavior.
 controller natively. On the SRD3-12, UEFI output appears on the local BMC
 display and remote KVM console even without driver emulation.
 
+### SRD3-12 serial console over OpenBMC
+
+On your workstation, replace `BMC_IP` with the BMC address and log in.
+
+```sh
+ssh root@BMC_IP
+```
+
+In the BMC shell, select UART1 on CPU 0 and open the host console.
+
+```sh
+busctl set-property xyz.openbmc_project.Gpio \
+  /xyz/openbmc_project/gpio/soluart \
+  xyz.openbmc_project.Gpio.SolUart SolUartPortTransition s CPU0UART1
+obmc-console-client
+```
+
 ## SRD3-10 onboard Ethernet
 
 Enable PXE or HTTP Boot on the onboard gigabit port under **Platform Settings**
@@ -65,9 +82,13 @@ when the variable store is writable. MicroSD recovery skips this fallback.
 SPI boot uses the 576 KiB `ruyi-vars` partition on `SPI0`. MicroSD recovery
 ignores the SPI variable store and uses temporary UEFI variables.
 
-Installing over factory firmware or the older 192 KiB layout
-resets boot entries and UEFI settings. For this first installation, follow
-the [installation guide](INSTALL.txt) and use the new recovery image.
+Use **Firmware Update** in Setup to keep settings on the 576 KiB layout.
+The [direct OpenBMC write](INSTALL.txt) on SRD3-12 resets boot entries
+and settings even on this layout.
+
+To use Setup with factory firmware or the older 192 KiB layout, boot
+the new microSD recovery image. This installation resets boot entries
+and settings.
 
 Setup offers both options below only when `SPI0` has a writable variable
 store. MicroSD recovery uses the standard PCIe layout and the
