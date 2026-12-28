@@ -6,11 +6,15 @@ directory:
 
   sha256sum -c SHA256SUMS
 
-The archive contains three images:
+Use these three files for USB recovery and installation.
 
   bootchain-die0.bin    USB recovery loader for die 0
   bootchain-die1.bin    USB recovery loader for die 1
-  firmware.bin          Combined firmware image for both SPI flashes
+  firmware.bin          Combined update for both SPI chips
+
+The package also contains normal-spi-die0.bin and normal-spi-die1.bin.
+These are raw images for individual chips. Use firmware.bin for updates
+through Setup or Fastboot.
 
 
 WARNING: First-time automatic D2D calibration
